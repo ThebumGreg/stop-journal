@@ -243,3 +243,23 @@ def test_left_stop_alert_once_generic_and_clears_when_finished(tmp_path):
     assert conn.execute("SELECT COUNT(*) FROM alert_state WHERE key LIKE 'left_stop:%' AND active=1").fetchone()[0] == 0
     run(replace(cfg, alert_left_stop="off"), rec, now + 180, s)
     conn.close()
+
+
+def test_watch_feed_logs_a_quiet_phone_and_a_dead_recorder_once_each(jlog):
+    cfg = replace(CFG, app_tz="UTC")
+    alerts._feed.update(quiet=False, down=False)
+    now = 1_700_000_000
+    caplog = jlog
+    with caplog.at_level("INFO", logger="jobhub"):
+        alerts.watch_feed(cfg, now - 60, None, now)                      # fresh: nothing to say
+        alerts.watch_feed(cfg, now - 25 * 60, None, now)                 # quiet 25 min
+        alerts.watch_feed(cfg, now - 26 * 60, None, now + 60)            # still quiet: not repeated
+        alerts.watch_feed(cfg, None, "ConnectionError", now + 120)
+        alerts.watch_feed(cfg, None, "ConnectionError", now + 180)
+        alerts.watch_feed(cfg, now + 200, None, now + 240)               # Recorder back, phone sending
+    msgs = [r.getMessage() for r in caplog.records if r.name == "jobhub.alerts"]
+    assert sum("phone is not sending" in m for m in msgs) == 1
+    assert sum("can't reach the Recorder" in m for m in msgs) == 1
+    assert any("Recorder answers again" in m for m in msgs)
+    assert any("location from the phone again" in m for m in msgs)
+    alerts._feed.update(quiet=False, down=False)

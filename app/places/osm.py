@@ -3,6 +3,7 @@
 Usage policy: identifying User-Agent, at most ~1 request/second per host,
 every response cached (coordinates rounded to ~11 m for the cache key).
 """
+import logging
 import threading
 import time
 
@@ -20,6 +21,9 @@ POI_KEYS = ["shop", "office", "amenity", "craft", "industrial",
 
 _lock = threading.Lock()
 _last_call = {}
+_down_until = {}      # Overpass mirror -> when to try it again (a dead mirror costs a full timeout per lookup)
+MIRROR_DOWN_S = 600
+OVERPASS_TIMEOUT = (4, 12)   # (connect, read) seconds per mirror
 
 
 def _throttle(host, min_interval):
@@ -65,17 +69,26 @@ class OsmProvider(Provider):
             body = "".join(f'nwr{around}["name"]["{k}"];' for k in POI_KEYS)
             q = f"[out:json][timeout:15];({body});out center tags 80;"
             data, last_err = None, None
-            for url in [u.strip() for u in self.overpass_url.replace(",", " ").split() if u.strip()]:
+            urls = [u.strip() for u in self.overpass_url.replace(",", " ").split() if u.strip()]
+            for url in urls:
+                if time.monotonic() < _down_until.get(url, 0):
+                    continue           # failed lately: skip it for a while instead of waiting out its timeout again
                 _throttle("overpass", self.min_interval)
                 try:   # public Overpass servers are often overloaded: try the next mirror
-                    r = self.session.post(url, data={"data": q}, headers=self.headers, timeout=12)
+                    r = self.session.post(url, data={"data": q}, headers=self.headers, timeout=OVERPASS_TIMEOUT)
                     r.raise_for_status()
                     data = r.json()
+                    _down_until.pop(url, None)
                     break
                 except (requests.RequestException, ValueError) as e:
                     last_err = e
+                    _down_until[url] = time.monotonic() + MIRROR_DOWN_S
+                    logging.getLogger("jobhub.places").warning(
+                        "Overpass mirror %d of %d failed (%s): skipping it for %d min",
+                        urls.index(url) + 1, len(urls), type(e).__name__, MIRROR_DOWN_S // 60)
             if data is None:
-                raise last_err or requests.RequestException("no Overpass server configured")
+                raise last_err or requests.RequestException(
+                    "every Overpass mirror failed lately" if urls else "no Overpass server configured")
             self.cache.set(key, data)
         out = []
         for el in data.get("elements", []):

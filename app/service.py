@@ -1590,9 +1590,20 @@ def _catch_up(conn, client, cfg, date):
     point_store.load_day(conn, client, cfg, date, refresh=True, incremental=True)
     n = sync_new(conn, cfg, date, kept_points(conn, cfg, date), cfg)
     import logging
-    logging.getLogger("jobhub.sync").info("sync %s: new points up to %s, %d new stop%s", date,
-                                          fmt_time(cfg, last), n, "" if n == 1 else "s")
+    lg = logging.getLogger("jobhub.sync")
+    new = conn.execute("SELECT COUNT(*), MIN(tst_utc) FROM points WHERE device=? AND tst_utc>?",
+                       (cfg.recorder_device, stored)).fetchone()
+    lg.info("sync %s: %d new point%s up to %s, %d new stop%s", date, new[0], "" if new[0] == 1 else "s",
+            fmt_time(cfg, last), n, "" if n == 1 else "s")
+    lo, _ = day_range(date, cfg.app_tz)
+    if stored >= lo and new[1] and new[1] - stored >= SYNC_GAP_LOG_S:
+        # nothing between these two times: the phone was not recording or not sending (a stall here is visible)
+        lg.warning("sync %s: no points from the phone between %s and %s (%d min)", date, fmt_time(cfg, stored),
+                   fmt_time(cfg, new[1]), (new[1] - stored) // 60)
     return True
+
+
+SYNC_GAP_LOG_S = 20 * 60    # a hole this long in today's points is logged when the points come back
 
 
 LEFT_AFTER_S = 300        # gone from a stop this long (newer points elsewhere) = you drove away
@@ -1862,14 +1873,21 @@ FUEL_NEAR_M = 60            # the stop's centre must be this close to a mapped g
 FUEL_CHECKS_PER_CALL = 4    # each check may be a map lookup: keep page loads quick, the rest are done next time
 
 
+_FUEL_SQL = ("SELECT * FROM stops WHERE date=? AND COALESCE(kind,'stop')='stop' AND fuel_check IS NULL AND lat IS NOT NULL "
+             "AND COALESCE(stop_type,'')='' AND status='Draft' AND known_site_id IS NULL AND COALESCE(business_name,'')='' "
+             "AND depart_utc - arrive_utc <= ? ORDER BY arrive_utc")
+
+
+def fuel_checks_pending(conn, date):
+    """Is there any stop on this day still waiting for a gas station check? (no network)"""
+    return conn.execute(f"SELECT 1 FROM ({_FUEL_SQL}) LIMIT 1", (date, FUEL_CHECK_MAX_MIN * 60)).fetchone() is not None
+
+
 def check_fuel_stops(conn, date, nearby):
     """Look up (once per stop) whether short, untyped, unnamed stops sit on a gas station, using `nearby(lat, lon,
     radius)` (the OSM provider). Sets stops.fuel_check 1/0; the page then asks "Gas fill-up, or a quick personal
     stop?". Never sets the type itself. Returns how many stops were checked."""
-    rows = conn.execute(
-        "SELECT * FROM stops WHERE date=? AND COALESCE(kind,'stop')='stop' AND fuel_check IS NULL AND lat IS NOT NULL "
-        "AND COALESCE(stop_type,'')='' AND status='Draft' AND known_site_id IS NULL AND COALESCE(business_name,'')='' "
-        "AND depart_utc - arrive_utc <= ? ORDER BY arrive_utc", (date, FUEL_CHECK_MAX_MIN * 60)).fetchall()
+    rows = conn.execute(_FUEL_SQL, (date, FUEL_CHECK_MAX_MIN * 60)).fetchall()
     done = 0
     for r in rows[:FUEL_CHECKS_PER_CALL]:
         if (r["category"] or "") in FUEL_CATEGORIES:

@@ -125,7 +125,10 @@ A. User status: deployed through the router fix; test invite works; Anthropic ke
    Testing next: calendar invites over a work day, Outlook appointments, the phone app, Bought here, running late, Send
    for invoice (checklist 7, 7b, 7c). User to do: parts clean-up, HubSpot company IDs CSV, QuickBooks parts import.
 
-B. Built 2026-11-26 to 28: hardening for the tunnel plus split DNS, status API for Homepage / Uptime Kuma (checklist
+B. Built 2026-12-02 (from the 2026-12-01 log): the day page no longer waits on Overpass (gas-station checks run in the
+   background; a failed mirror is skipped 10 min), and the log names a sync stall (phone quiet vs Recorder down, holes in
+   the points, slow background checks). User to test: the update, then the day page on the phone.
+   Built 2026-11-26 to 28: hardening for the tunnel plus split DNS, status API for Homepage / Uptime Kuma (checklist
    12), security review fixes and package updates (checklist 13). User to test: the update, then checklist 10 (new items
    first), 12, 11 and 13.
    Built 2026-11-25: login + Cloudflare tunnel readiness (checklist 10), iPhone Share/Save on https, native
