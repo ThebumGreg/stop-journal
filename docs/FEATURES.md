@@ -306,7 +306,13 @@ stop departed 12:21, and listed billable parts with no cost.
 - **Auto-sync**: Settings, OwnTracks tab, "Auto-sync every (min)" (`AUTO_SYNC_MIN`, default 2, 0 = off). While TODAY's page is open and
   visible the page POSTs `/api/day/<date>/auto-sync`; the server checks `last_tst` and fetches only points after the newest stored one
   (`points.load_day(..., incremental=True)`), then runs `sync_new`. It does nothing while the notes sheet, a form or a typed field is
-  open. No server-side background sync for stops (the 60 s alert thread only watches `last_tst`).
+  open. The 60 s alert thread also syncs (`alerts.left_stop_conditions` → `service.catch_up`) during the work window.
+- **Seeing a sync stall in the log** (added 2026-12-02 after syncs went quiet 10:36 to 16:49 on 2026-12-01 with nothing in the
+  log but a no_data alert): each sync line says how many points came in; when today's new points start 20+ min after the
+  newest stored one, `jobhub.sync` warns "no points from the phone between HH:MM and HH:MM (n min)". In work hours the alert
+  thread (`alerts.watch_feed`) logs once when the phone has sent nothing for 20 min while the Recorder answers ("the phone is
+  not sending"), once when the Recorder can't be reached, and once when each recovers. A background check that takes 30 s or
+  more is logged too (a hung network call would show there). Times only: no places or coordinates.
 - **Export warnings added**: estimated drive, billable part with no unit cost, length-type part counted in "ea" (cable, wire, pipe...),
   End Day earlier than the last departure.
 - Phone-side (not code): OwnTracks Move mode, Location Always, Background App Refresh on, Low Power Mode off (the gap looked like iOS
@@ -374,6 +380,14 @@ stop departed 12:21, and listed billable parts with no cost.
   over a shop tag in `osm._category`). A hit sets `gas_hint`; the card asks "⛽ At a gas station. What was it?" with Fill-up
   (Gas), ☕ Short break and Job here. Never sets the type itself; a failed lookup is retried later. Skipped
   when tests pass a client without a provider.
+  **In the background since 2026-12-02**: the lookups run in a thread (one at a time, own database connection) and the request
+  only checks `service.fuel_checks_pending` (no network), so the hint shows on the page's next refresh. Why: on 2026-12-01 the
+  public Overpass mirrors stopped answering and every `GET /api/day/<date>` waited out a 12 s read timeout on each of the two
+  mirrors (13.8 s and 25 s in the log), longer than the phone waits ("Load failed"), and again on every load because a failed
+  check is retried. Tests that pass a fake provider still run it inline.
+- **Overpass mirror back-off** (`places/osm.py`): timeout (4 s connect, 12 s read) per mirror; a mirror that fails is skipped for
+  10 minutes (`_down_until`, logged once as "Overpass mirror n of m failed"), and when every mirror failed lately a lookup fails
+  at once. Applies to place suggestions too.
 - Not built: cleanup of orphaned photos (the user keeps them for now).
 
 ## Alerts, find, parts, backups (built 2026-11-22, later)

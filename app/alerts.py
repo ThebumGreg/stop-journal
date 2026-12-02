@@ -194,12 +194,12 @@ def run_once(base, client, now=None, send=notify.send):
         elif marks["start"]:
             in_window, start = True, marks["start"]  # day started: watch from then on
         last = err = None
-        if (cfg.alert_no_data == "on" and notify.configured(cfg) and in_window
-                and cfg.recorder_url and cfg.recorder_user and cfg.recorder_device):
+        if in_window and cfg.recorder_url and cfg.recorder_user and cfg.recorder_device:
             try:
                 last = client.last_tst()
             except Exception as e:  # unreachable Recorder is itself worth an alert
                 err = type(e).__name__
+            watch_feed(cfg, last, err, now)
         conds = list(no_data_conditions(cfg, in_window, start, last, err, now))
         if notify.configured(cfg):
             conds += draft_conditions(conn, cfg, now, marks, in_work_day)
@@ -223,6 +223,31 @@ def run_once(base, client, now=None, send=notify.send):
         conn.close()
 
 
+FEED_QUIET_S = 20 * 60     # no new point from the phone this long, in work hours: say so in the log (once)
+_feed = {"quiet": False, "down": False}
+
+
+def watch_feed(cfg, last, err, now):
+    """Put a quiet phone or an unreachable Recorder in the log, once when it starts and once when it ends, so a
+    stretch with no syncs can be told apart: the Recorder answered but the phone sent nothing, or the Recorder
+    could not be reached. (2026-12-01: syncs stopped 10:36 to 16:49 and the log could not say why.)"""
+    if err:
+        if not _feed["down"]:
+            log.warning("can't reach the Recorder (%s): no syncs until it answers", err)
+        _feed["down"] = True
+        return
+    if _feed["down"]:
+        log.info("Recorder answers again")
+        _feed["down"] = False
+    quiet = bool(last) and now - last >= FEED_QUIET_S
+    if quiet and not _feed["quiet"]:
+        log.warning("no new location from the phone since %s (%d min); the Recorder answers, so the phone is "
+                    "not sending (check OwnTracks on the phone)", _clock(cfg, last), (now - last) // 60)
+    elif not quiet and _feed["quiet"] and last:
+        log.info("location from the phone again (newest %s)", _clock(cfg, last))
+    _feed["quiet"] = quiet
+
+
 def _is_work_day(cfg, now):
     try:
         days = settings.parse_days(cfg.work_days)
@@ -231,13 +256,20 @@ def _is_work_day(cfg, now):
     return datetime.fromtimestamp(now, ZoneInfo(cfg.app_tz)).weekday() in days
 
 
+SLOW_TICK_S = 30
+
+
 def start(base, client, interval=60):
     def loop():
         while True:
+            t0 = time.monotonic()
             try:
                 run_once(base, client)
             except Exception as e:  # never let the thread die; log the type only
                 log.warning("alert check failed: %s", type(e).__name__)
+            took = time.monotonic() - t0
+            if took >= SLOW_TICK_S:  # background sync and alerts wait on this: a slow network call shows here
+                log.warning("background check took %d s (normally under 2 s)", took)
             time.sleep(interval)
 
     threading.Thread(target=loop, daemon=True, name="jobhub-alerts").start()

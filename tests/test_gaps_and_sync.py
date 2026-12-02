@@ -139,3 +139,38 @@ def test_a_named_personal_stop_is_no_longer_turned_into_a_vendor(tmp_path):
     sid = stop_ids(c)[0]
     c.patch(f"/api/stops/{sid}", json={"business_name": "Starbucks", "status": "Personal"})
     assert c.get("/api/day/2026-11-18").json["stops"][0]["site_kind"] == ""
+
+
+def test_a_long_hole_in_the_points_is_logged_when_they_come_back(tmp_path, jlog):
+    """2026-12-01: syncs stopped for 6 hours and the log could not say why. Now the sync says how many points came
+    in and names the hole."""
+    cfg = replace(CFG, data_dir=str(tmp_path))
+    d = sample.Day(D)
+    d.dwell(*A, d.at(8), 30)
+    rec = sample.ListRecorder(d.points())
+    c = create_app(cfg, client=rec).test_client()
+    c.get(f"/api/day/{D}")
+    d.dwell(*B, d.at(9) + 45 * 60, 20)                                   # silent from ~08:30 to 09:45
+    rec.points = d.points()
+    caplog = jlog
+    with caplog.at_level("INFO", logger="jobhub"):
+        c.post(f"/api/day/{D}/auto-sync")
+    msgs = [r.getMessage() for r in caplog.records if r.name == "jobhub.sync"]
+    assert any("new points up to" in m for m in msgs)
+    gap = [m for m in msgs if "no points from the phone between" in m]
+    assert len(gap) == 1 and "(7" in gap[0]                              # about 75 min
+
+
+def test_a_short_pause_is_not_called_a_hole(tmp_path, jlog):
+    cfg = replace(CFG, data_dir=str(tmp_path))
+    d = sample.Day(D)
+    d.dwell(*A, d.at(8), 30)
+    rec = sample.ListRecorder(d.points())
+    c = create_app(cfg, client=rec).test_client()
+    c.get(f"/api/day/{D}")
+    d.dwell(*A, d.at(8) + 30 * 60, 20)
+    rec.points = d.points()
+    caplog = jlog
+    with caplog.at_level("INFO", logger="jobhub"):
+        c.post(f"/api/day/{D}/auto-sync")
+    assert not any("no points from the phone" in r.getMessage() for r in caplog.records)

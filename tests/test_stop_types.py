@@ -149,11 +149,13 @@ def test_short_stop_at_a_gas_station_is_flagged_once(tmp_path):
             return [Candidate(name="Corner Fuel", lat=lat + 0.0002, lon=lon, category="amenity=fuel"),
                     Candidate(name="Far Fuel", lat=lat + 0.01, lon=lon, category="amenity=fuel")]
         return [Candidate(name="Cafe", lat=lat, lon=lon, category="amenity=cafe")]
+    assert service.fuel_checks_pending(conn, D)
     n = service.check_fuel_stops(conn, D, nearby)
     assert n >= 1 and len(calls) == n
     s = next(x for x in stops(c) if x["id"] == short["id"])
     assert s["gas_hint"] and s["stop_type"] == ""                   # a hint only: the type is still yours to pick
     assert service.check_fuel_stops(conn, D, nearby) == 0           # checked once
+    assert not service.fuel_checks_pending(conn, D)
     def boom(*a):
         raise OSError("map down")
     conn.execute("UPDATE stops SET fuel_check=NULL")

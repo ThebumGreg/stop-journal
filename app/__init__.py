@@ -2,7 +2,9 @@ import csv
 import hmac
 import io
 import json
+import logging
 import os
+import threading
 import time
 import zipfile
 from dataclasses import asdict, replace
@@ -611,17 +613,34 @@ def create_app(cfg=None, client=None, provider=None, start_background=None):
     def payload(conn, cfg, date, path=False):
         return jsonify(service.day_payload(conn, cfg, date, include_path=path))
 
+    fuel_busy = threading.Lock()    # one background gas-station check at a time
+
     def fuel_checks(conn, cfg, date):
-        """Short unnamed stops: are they at a gas station? (one map lookup per stop, a few per request)."""
+        """Short unnamed stops: are they at a gas station? (one map lookup per stop, a few per call). With the real
+        map service this runs in the background, so a slow or dead Overpass server never holds up the day page
+        (it did: 14 to 25 s per load, 2026-12-01); the hint shows on the page's next refresh."""
         if provider is None and client_given:
             return                  # tests and sample data: no real map lookups
-        try:
+        if provider is not None:    # tests with a fake provider: inline, so they can check the result
             prov = provider.get("osm") if isinstance(provider, dict) else provider
-            if prov is None:
-                prov = places.get_provider(cfg, "osm")
-            service.check_fuel_stops(conn, date, prov.search_nearby)
-        except Exception:
-            pass                    # a hint only: never in the way of the day page
+            try:
+                service.check_fuel_stops(conn, date, prov.search_nearby)
+            except Exception:
+                pass
+            return
+        if not service.fuel_checks_pending(conn, date) or not fuel_busy.acquire(blocking=False):
+            return
+
+        def run():
+            c = db.connect(base.data_dir)
+            try:
+                service.check_fuel_stops(c, date, places.get_provider(cfg, "osm").search_nearby)
+            except Exception as e:  # a hint only: never in the way of the day page
+                logging.getLogger("jobhub.places").warning("gas station check failed: %s", type(e).__name__)
+            finally:
+                c.close()
+                fuel_busy.release()
+        threading.Thread(target=run, daemon=True, name="jobhub-fuel-check").start()
 
     @app.get("/api/day/<date>")
     def day_api(date):

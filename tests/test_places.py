@@ -1,4 +1,5 @@
 
+import pytest
 from app import create_app, db
 from app.places import OsmProvider, PlaceCache
 from app.places import known, ranking
@@ -177,3 +178,31 @@ def test_overpass_falls_back_to_next_mirror(tmp_path):
                     overpass_url="https://bad.example/api, https://good.example/api")
     assert [c.name for c in p.search_nearby(1.0, 2.0, 100)] == ["Acme"]
     assert S.urls == ["https://bad.example/api", "https://good.example/api"]
+
+
+def test_failed_overpass_mirror_is_skipped_for_a_while(tmp_path):
+    import requests
+    from app.places import osm
+
+    class S:
+        urls = []
+
+        def post(self, url, **kw):
+            S.urls.append(url)
+            assert kw["timeout"] == osm.OVERPASS_TIMEOUT
+            if "bad" in url:
+                raise requests.ReadTimeout("slow")
+            return FakeResp({"elements": [{"type": "node", "lat": 1.0, "lon": 2.0,
+                                           "tags": {"name": "Acme", "shop": "hardware"}}]})
+    p = OsmProvider(PlaceCache(str(tmp_path)), session=S(), min_interval=0,
+                    overpass_url="https://bad.example/api, https://good.example/api")
+    p.search_nearby(1.0, 2.0, 100)
+    p.search_nearby(3.0, 4.0, 100)          # a new spot (not cached): the bad mirror is not waited on again
+    assert S.urls == ["https://bad.example/api", "https://good.example/api", "https://good.example/api"]
+
+    only_bad = OsmProvider(PlaceCache(str(tmp_path)), session=S(), min_interval=0,
+                           overpass_url="https://bad.example/api")
+    S.urls.clear()
+    with pytest.raises(requests.RequestException):
+        only_bad.search_nearby(5.0, 6.0, 100)
+    assert S.urls == []                     # every mirror down lately: fails at once, no network wait
