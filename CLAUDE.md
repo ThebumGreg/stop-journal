@@ -30,6 +30,8 @@ and add or update a section there when you build something. This file holds only
   definitions, LAYOUT = where each sits). Put every new setting in LAYOUT: under "My settings" if it belongs to the
   person (it would move to per-user storage if technicians are ever added: `USER_KEYS`), else under "App settings".
   Secrets are write-only (`settings.SECRETS`).
+- Every PDF of a report is drawn from the JSON it goes with (`export_data` / `export_pdf_bytes`): put a new report
+  fact in the JSON first, never only in the PDF.
 - Agent JSON comes in two formats: "1" (report, invoice request, late notice) and "2" (`app/message_v2.py`, the agent's
   spec, chosen by Settings → Email → Message format). Within a format only ever ADD fields, never rename or remove
   (the agent depends on them). Format 1 is removed only after the user confirms the agent runs on 2.
@@ -95,7 +97,7 @@ and add or update a section there when you build something. This file holds only
   calendar matching, day payload). `app/detect.py`, `points.py`, `recorder.py`, `live.py`: GPS to stops.
 - `app/report.py` (JSON report format 1, warnings, omit; `build_day(keep_src=True)` feeds format 2),
   `app/message_v2.py` (format 2: envelope, Customer/Job/Stop/Line/Photo, all three messages), `app/address.py` (US
-  address split/join), `app/version.py`, `app/pdf.py` (ReportLab PDFs), `app/pdfview.py` (PDF pages as images),
+  address split/join), `app/version.py`, `app/pdf.py` (ReportLab PDFs; the daily one from the format 1 JSON), `app/pdf_v2.py` (the daily PDF from the format 2 JSON), `app/pdfview.py` (PDF pages as images),
   `app/mailer.py` (Gmail, report email, signature), `app/invoice_request.py`, `app/late.py`, `app/calendar_out.py`
   (invites), `app/calendar_feed.py` (Outlook ICS in), `app/summary.py` (Home page, shared ETA `summary.eta`), `app/status.py`
   (`/healthz`, `/api/status` for the dashboard and uptime monitor).
@@ -125,7 +127,10 @@ A. User status: deployed through the router fix; test invite works; Anthropic ke
    Testing next: calendar invites over a work day, Outlook appointments, the phone app, Bought here, running late, Send
    for invoice (checklist 7, 7b, 7c). User to do: parts clean-up, HubSpot company IDs CSV, QuickBooks parts import.
 
-B. Built 2026-12-04 (the user's review of the day page and six reports): quiet-phone stops, Start day at an off-clock
+B. Built 2026-12-04 (later): the PDF is drawn from the exported JSON, format 1 or 2 picked on the Reports page (formats
+   unchanged); range reports skip days with no stops, a date row per day in Records, wider ticket and Part # columns.
+   User to test: checklist 15. Open: Nov 25 drive estimated from 11:26 though he left at 11:18 (waiting on debug data).
+   Built 2026-12-04 (the user's review of the day page and six reports): quiet-phone stops, Start day at an off-clock
    stop = when you left, Start/End tags on stops, Day complete badge, office stops Internal operations with no ticket,
    billable split hourly/project, same job twice a day, Site survey category, Bought here Part/Consumable/Tool and Bought
    for, positions from the saved place, PDF layout and $ (docs/FEATURES.md, last section). User to test: checklist 14.

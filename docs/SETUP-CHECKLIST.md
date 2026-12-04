@@ -212,3 +212,13 @@ Needs section 10 done (the https address) and iOS 16.4 or later.
 - [ ] Category list has **Site survey**.
 - [ ] Regenerate the six reports and check: $ on money, readable Records to update table, no "Stop at 09:12" names,
       office/vendor stops "None needed (internal)", Dec 2 stop 4 "same job as stop 1". **Tell Claude** what still looks off.
+
+## 15. PDF built from the JSON (built 2026-12-04)
+- [ ] Update the server (section 1), reload the browser and reopen the phone app.
+- [ ] Reports page: **JSON format** shows your Settings format. Pick Format 1, download the PDF and JSON: the PDF footer
+      says schema version 1. Pick Format 2: the PDF footer says schema version 2 and the file names end in -r1.
+- [ ] Format 2 PDF: compare it with the format 2 JSON. It has no Records to update table and no Part/Tool type, because
+      format 2 does not carry them.
+- [ ] Nov 23 to Dec 2 range (format 1): Nov 26 to 29 are one "No stops" line; Records to update has a date row per day
+      and the ticket numbers fit on one line; no "Project time 0 min" lines.
+- [ ] Email report sends the format picked on the Reports page (the email history line says "format 2").

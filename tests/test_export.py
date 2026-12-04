@@ -155,7 +155,9 @@ def test_date_range_export(tmp_path):
     assert "jobhub-daily-summary-2026-11-18_to_2026-11-19.pdf" in r.headers["Content-Disposition"]
     text = re.sub(r"\s+", " ", pdf_text(r))
     assert "2026-11-18 to 2026-11-19" in text and "Client 18" in text and "Client 19" in text
-    assert "Date" in text and "Day summary: Thursday, 2026-11-19" in text
+    assert "Day summary: Thursday, 2026-11-19" in text
+    recs = text[text.index("Records to update"):]
+    assert "Wednesday, 2026-11-18" in recs and "Thursday, 2026-11-19" in recs     # a date row heads each day
     j = c.get("/api/export.json?from=2026-11-18&to=2026-11-19").json
     assert [d["date"] for d in j["days"]] == ["2026-11-18", "2026-11-19"]
     assert [x["date"] for x in j["records_to_update"]] == ["2026-11-18", "2026-11-19"]

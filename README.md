@@ -30,6 +30,9 @@ Single user. Your location data stays on your own server.
   out sections (part costs, expenses, fuel, receipts and photos, materials, hours by category, follow-ups, mileage, recap);
   the report says what was left out. **Zip: PDF + photos** downloads the PDF, the JSON and every receipt and photo in the
   report, filed as `photos/YYYY/MM/DD/stop-1-acme-receipt-1.jpg` (the PDF prints each picture's file name).
+  **JSON format** (1 or 2, remembered on the phone; until picked it follows Settings → Message format) applies to the
+  downloads, the zip and Email report, and the PDF is drawn from that same JSON, so it shows exactly what the agent gets.
+  A range report lists days with no stops in one line.
   From the Home Screen app the files open the share sheet (Save to Files, Mail).
 - **Home page**: where you are, the next on-site appointment with drive time ("leave by", or an ETA while driving), and
   what is still unfinished today. The day view is under **Day**. **Go to a place** opens Apple or Google Maps to a saved
@@ -241,7 +244,7 @@ Uptime Kuma:
 ## Email reports (Gmail)
 
 For a work AI agent that updates HubSpot from your mailbox: Reports page → **Email report** sends the JSON (every field,
-schema version 1, or 2 per Settings → Work AI agent → Message format) and the PDF, optionally the receipts and photos, to your work address. Subject
+schema version 1 or 2, as picked in JSON format on the Reports page) and the PDF drawn from that JSON, optionally the receipts and photos, to your work address. Subject
 `JobHub Daily Summary 2026-11-23`; sending the same dates again adds `(update 2)` and the body says it replaces the
 earlier one. The body starts with `Dates:`, `Version:`, `Confirmed stops:` and `Attached:` lines and a short stop list.
 

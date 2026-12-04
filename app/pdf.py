@@ -57,7 +57,7 @@ INSTRUCTIONS = [
     "If the user left a site for lunch or a personal break and came back to it, that is shown as one stop: Time on "
     "site leaves out the lunch or break (listed as Lunch (non-billable) or Personal break (unpaid)), and the trip adds "
     "no miles or drive time.",
-    "Records to update: one row per confirmed stop. This table is what to act on.",
+    "Records to update: one row per confirmed stop (in a range, a date row heads each day). This table is what to act on.",
     "Receipts and photos: pictures the technician attached, each labelled with its stop number and business (or "
     "fuel stop) and the file name it has in the zip export. The text in this report is the record; the pictures back it up.",
     "Fuel: fill-ups at gas stations (the truck's fuel, not billed to a customer). The time at the pump counts as "
@@ -110,6 +110,11 @@ def _mileage_table(day, st):
     t.setStyle(TableStyle([("LINEABOVE", (0, -1), (-1, -1), 1, colors.black),
                            ("BACKGROUND", (0, -1), (-1, -1), colors.HexColor("#f6f6f6"))]))
     return [Paragraph("Mileage (Home to Home, miles)", st["h1"]), t]
+
+
+def _short_date(d):
+    """'2026-11-26' -> 'Thu Nov 26'."""
+    return datetime.fromisoformat(d).strftime("%a %b %-d")
 
 
 def _dur(minutes):
@@ -242,7 +247,7 @@ def _parts_table(parts, st):
             row.append(_p(_money(p["unit_cost"]), st["small"]))
         rows.append(row + [_p("yes" if p["billable"] else "no", st["small"])])
     head = ["Part", "Part #", "Qty", "Unit"] + (["Unit cost"] if costs else []) + ["Billable"]
-    widths = [1.5, 0.95, 0.4, 0.45] + ([0.75] if costs else []) + [0.65]     # 4.7 in: fits beside the labels
+    widths = [1.35, 1.1, 0.4, 0.45] + ([0.75] if costs else []) + [0.65]     # 4.7 in: fits beside the labels
     if not costs:
         widths[0] += 0.75
     return _grid(head, rows, [w * inch for w in widths], st)
@@ -275,7 +280,7 @@ def _bought_table(items, st):
     if paid:
         rows.append([Paragraph("Total", st["th"]), _p("", st["small"]), _p("", st["small"]), _p("", st["small"]),
                      _p("", st["small"]), Paragraph(_money(sum(b['paid'] or 0 for b in items)), st["th"])])
-    widths = [1.3, 1.0, 0.5, 0.45, 0.85] + ([0.65] if paid else [])
+    widths = [1.2, 1.1, 0.45, 0.45, 0.85] + ([0.65] if paid else [])   # Part # fits a 12-digit UPC
     if not paid:
         widths[0] += 0.65
     return _grid(["Bought", "Part #", "Qty", "Unit", "Type"] + (["Paid"] if paid else []), rows,
@@ -435,9 +440,11 @@ def render(report, load_photo=None):
     def summary_rows(day):
         sm = day["summary"]
         rows = [("On-site time", _hm(sm["on_site_minutes"]))]
-        if "hourly_on_site_minutes" in sm:
-            rows += [("Billed hourly (on site)", _hm(sm["hourly_on_site_minutes"])),
-                     ("Project time (on site)", _hm(sm["project_on_site_minutes"]))]
+        if "hourly_on_site_minutes" in sm:          # a split line only when it has time
+            if sm["hourly_on_site_minutes"]:
+                rows.append(("Billed hourly (on site)", _hm(sm["hourly_on_site_minutes"])))
+            if sm["project_on_site_minutes"]:
+                rows.append(("Project time (on site)", _hm(sm["project_on_site_minutes"])))
             if sm.get("no_category_on_site_minutes"):
                 rows.append(("No category yet (on site)", _hm(sm["no_category_on_site_minutes"])))
         else:
@@ -465,8 +472,14 @@ def render(report, load_photo=None):
     else:
         story.append(_kv(head_rows, st))
 
+    empty = [d for d in report["days"] if multi and not d["stops"]]    # a range: days with no stops are one line
+    if empty:
+        story.append(Spacer(1, 4))
+        story.append(_p("No stops: " + ", ".join(_short_date(d["date"]) for d in empty) + ".", st["base"]))
     for day in report["days"]:
         d = day["date"]
+        if day in empty:
+            continue
         if multi:
             story.append(Paragraph(f"Day summary: {datetime.fromisoformat(d).strftime('%A, %Y-%m-%d')}", st["h1"]))
             story.append(_kv(summary_rows(day), st, label_w=2.2 * inch))
@@ -480,18 +493,19 @@ def render(report, load_photo=None):
 
     story.append(Paragraph("Records to update", st["h1"]))
     # the address and the full details are in each stop block above: this table is one short row per stop
+    # a range puts a date heading row before each day's rows (a Date column squeezed every other column)
     head = ["#", "Business", "Time", "Category", "Ticket / est.", "Work performed", "Parts used"]
-    widths = [0.3, 1.1, 0.95, 0.9, 0.95, 1.75, 1.05]
-    if multi:
-        head.insert(0, "Date")
-        widths.insert(0, 0.8)
-        widths[head.index("Work performed")] -= 0.45
-        widths[head.index("Business")] -= 0.35
+    widths = [0.3, 1.1, 0.95, 0.9, 1.1, 1.6, 1.05]      # Ticket fits a 12-digit HubSpot ID
     scale = 7.0 / sum(widths)
     widths = [w * scale * inch for w in widths]
     work_w = widths[head.index("Work performed")] - 12
-    rows = []
+    rows, date_rows, last = [], [], None
     for r in report["records_to_update"]:
+        if multi and r["date"] != last:
+            last = r["date"]
+            date_rows.append(len(rows) + 1)           # +1: the header row
+            rows.append([Paragraph(escape(datetime.fromisoformat(last).strftime("%A, %Y-%m-%d")), st["th"])]
+                        + [""] * (len(head) - 1))
         parts = "; ".join(r["parts_used"]) if r["parts_used"] else ""
         tick = r.get("hubspot_ticket", r["job_reference"]) or ("none" if r.get("ticket_action") == "none" else "")
         for i, piece in enumerate(_fit(r["work_performed"], st["small"], work_w, MAX_ROW_H)):
@@ -505,11 +519,12 @@ def render(report, load_photo=None):
                 blank = Paragraph("", st["small"])
                 row = [blank, _p(f"(continued) {r['business_name']}", st["small"]), blank, blank, blank,
                        _p(piece, st["small"]), blank]
-            if multi:
-                row.insert(0, _p(r["date"], st["small"]))
             rows.append(row)
     if rows:
-        story.append(_grid(head, rows, widths, st))
+        t = _grid(head, rows, widths, st)
+        for i in date_rows:
+            t.setStyle(TableStyle([("SPAN", (0, i), (-1, i)), ("BACKGROUND", (0, i), (-1, i), colors.HexColor("#f6f6f6"))]))
+        story.append(t)
     else:
         story.append(_p("No confirmed stops in this period.", st["base"]))
 
@@ -525,6 +540,8 @@ def render(report, load_photo=None):
     for day in report["days"]:
         story.extend(_fuel_table(day, st, multi))
     for day in report["days"]:
+        if day in empty:
+            continue
         story.extend(_mileage_table(day, st))
         if "timesheet" in day:
             story.extend(_recap(day, st, multi))

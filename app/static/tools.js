@@ -32,6 +32,19 @@ function exportForm() {
   const from = el('input'); from.type = 'date'; from.value = DATE;
   const to = el('input'); to.type = 'date'; to.value = DATE;
   const two = el('div', 'two'); two.append(labeled('From', from), labeled('To', to));
+  // JSON format 1 or 2 for the downloads and the email; the PDF is drawn from that JSON, so it shows what the JSON holds.
+  // Remembered on this phone; until picked, it follows Settings → Message format.
+  let fmt = '';
+  try { fmt = localStorage.getItem('export_format') || ''; } catch (e) {}
+  const fmtSel = el('select');
+  [['1', 'Format 1 (V1)'], ['2', 'Format 2 (V2)']].forEach(([v, t]) => { const o = el('option', null, t); o.value = v; fmtSel.append(o); });
+  if (fmt) fmtSel.value = fmt;
+  fmtSel.onchange = () => {
+    fmt = fmtSel.value;
+    try { localStorage.setItem('export_format', fmt); } catch (e) {}
+    setLinks(); mailInfo();
+  };
+  const fmtRow = labeled('JSON format (the PDF is built from this JSON)', fmtSel);
   const info = el('div', 'hint', 'Checking…');
   const warn = el('div', 'box warnbox'); warn.hidden = true;
   const pdf = el('a', 'btn primary', 'Download PDF'), js = el('a', 'btn', 'Download JSON');
@@ -67,7 +80,8 @@ function exportForm() {
     inc.querySelector('summary').textContent = 'Include in the report' + (omit.length ? ' (' + omit.length + ' left out)' : '');
     setLinks();
   }
-  const q = () => 'from=' + from.value + '&to=' + (to.value || from.value) + (omit.length ? '&omit=' + omit.join(',') : '');
+  const q = () => 'from=' + from.value + '&to=' + (to.value || from.value) + (omit.length ? '&omit=' + omit.join(',') : '') +
+                  (fmt ? '&format=' + fmt : '');
   let blocked = false;
   const overBox = el('input'); overBox.type = 'checkbox';
   const over = el('label', 'hint'); over.append(overBox, ' Export anyway, leaving those out'); over.hidden = true;
@@ -94,13 +108,10 @@ function exportForm() {
     c.onchange = () => { mopts[k] = c.checked; localStorage.setItem('email_opts', JSON.stringify(mopts)); };
     l.append(c, ' ' + t); mticks.append(l);
   });
-  // format 2 (the agent's new message format) for one send, before switching in Settings → Work AI agent (never remembered)
-  const v2Lab = el('label', 'hint'), v2Box = el('input'); v2Box.type = 'checkbox';
-  v2Lab.append(v2Box, ' Send as format 2 (test for the agent)'); v2Lab.hidden = true;
   const send = el('button', 'primary', 'Email report');
   const mailMsg = el('div', 'hint');
   const mailLog = el('div', 'hint');
-  mail.append(mailHead, mticks, v2Lab, send, mailMsg, mailLog);
+  mail.append(mailHead, mticks, send, mailMsg, mailLog);
   let mailTo = '';
   function showLog(h) {
     mailLog.replaceChildren();
@@ -115,15 +126,15 @@ function exportForm() {
     try {
       const m = await api('GET', '/api/export/emails?' + q());
       mailTo = m.to;
+      if (!fmt) fmtSel.value = m.format || '1';
       if (!m.ready) {
         mailHead.replaceChildren('Set up Gmail in ');
         const a = el('a', null, 'Settings → Work AI agent and Email'); a.href = '/settings#work-ai-agent'; mailHead.append(a, ' to email the report to your work address.');
         send.disabled = true; mticks.hidden = true;
       } else {
-        mailHead.textContent = 'Sends the report to ' + m.to + ' (with the Include choices above).' +
-          (m.format === '2' ? ' Message format 2.' : '');
+        mailHead.textContent = 'Sends the report to ' + m.to + ' in format ' + (fmt || m.format) +
+          ' (with the Include choices above).' + ((fmt || m.format) !== m.format ? ' Settings says format ' + m.format + '.' : '');
         send.disabled = false; mticks.hidden = false;
-        v2Lab.hidden = m.format === '2';
       }
       showLog(m.history);
     } catch (e) { mailHead.textContent = e.message; }
@@ -135,8 +146,7 @@ function exportForm() {
     send.disabled = true; mailMsg.className = 'hint'; mailMsg.textContent = 'Sending…';
     try {
       const r = await api('POST', '/api/export/email?' + q(),
-                          {...mopts, anyway: overBox.checked, ...(v2Box.checked ? {format: '2'} : {})});
-      v2Box.checked = false;
+                          {...mopts, anyway: overBox.checked, format: fmt || fmtSel.value});
       mailMsg.className = 'ok';
       mailMsg.textContent = 'Sent to ' + r.mail_to + ': “' + r.subject + '”.' +
         (r.skipped_photos ? ' ' + r.skipped_photos + ' photo(s) were too large for one email and were left off.' : '');
@@ -172,7 +182,7 @@ function exportForm() {
   from.onchange = () => { if (to.value < from.value) to.value = from.value; refresh(); };
   to.onchange = refresh;
   f.append(el('div', 'hint', 'Only Confirmed stops are included in detail. Pick a range to export several days.'),
-           two, inc, info, warn, over, acts, el('h3', null, 'Email report'), mail);
+           two, fmtRow, inc, info, warn, over, acts, el('h3', null, 'Email report'), mail);
   syncBoxes();
   refresh();
   return f;

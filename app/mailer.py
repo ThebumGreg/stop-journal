@@ -141,10 +141,11 @@ def body_for(rep, version, attached, skipped_photos=0, sig="", message_id=""):
     return "\n".join(lines) + "\n"
 
 
-def send_report(conn, cfg, rep, name, pdf_bytes, opts, load_photo, build_v2=None):
+def send_report(conn, cfg, rep, name, make_pdf, opts, load_photo, build_v2=None):
     """Build and send the report email. opts: {pdf, json, photos}. Returns the log entry dict. Raises MailError.
-    rep is the format-1 report (the PDF and the body come from it). build_v2(revision, supersedes, message_id) ->
-    (message, [(attachment, photo id)]) makes the JSON format 2 instead (app/message_v2.py)."""
+    rep is the format-1 report (the body comes from it). build_v2(revision, supersedes, message_id) ->
+    (message, [(attachment, photo id)]) makes the JSON format 2 instead (app/message_v2.py). make_pdf(JSON object,
+    [(attachment, photo id)]) -> bytes draws the PDF from the attached JSON (None: no PDF)."""
     from . import message_v2
     if not cfg.mail_to:
         raise MailError("Add the address to send to in Settings → Work AI agent.")
@@ -153,16 +154,16 @@ def send_report(conn, cfg, rep, name, pdf_bytes, opts, load_photo, build_v2=None
     a, b = rep["date_from"], rep["date_to"]
     version, supersedes = message_v2.daily_revision(conn, a, b)
     mid = message_v2.new_id()
-    pics = [(p.get("attachment") or attachment_name(p["file"]), p["id"]) for d in rep["days"] for p in d.get("photos") or []]
-    data_obj = rep
+    data_obj = json.loads(json.dumps(rep, ensure_ascii=False))       # exactly what the .json attachment holds
+    pics = [(p.get("attachment") or attachment_name(p["file"]), p["id"]) for d in data_obj["days"] for p in d.get("photos") or []]
     if build_v2:
         data_obj, pics = build_v2(version, supersedes, mid)
         name = message_v2.daily_stem(a, b, version)
     files, attached, skipped = [], [], 0
     sig = ""
     total = len(json.dumps(data_obj, ensure_ascii=False).encode()) if opts.get("json") else 0
-    if opts.get("pdf"):
-        total += len(pdf_bytes)
+    pdf_bytes = make_pdf(data_obj, pics) if opts.get("pdf") and make_pdf else b""
+    total += len(pdf_bytes)
     images, sent_names = [], set()
     if opts.get("photos"):
         for fname, pid in pics:
@@ -178,6 +179,8 @@ def send_report(conn, cfg, rep, name, pdf_bytes, opts, load_photo, build_v2=None
         for d in data_obj["days"]:
             for p in d["photos"]:
                 p["attached"] = p["attachment"] in sent_names
+        if pdf_bytes:                 # drawn again so its picture list says what this email attached
+            pdf_bytes = make_pdf(data_obj, pics)
     if opts.get("json"):
         data = json.dumps(data_obj, indent=2, ensure_ascii=False).encode()
         if cfg.report_signing_key:

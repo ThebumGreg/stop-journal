@@ -950,3 +950,22 @@ Replaces Pushover over time. `app/webpush.py`, `app/notify.py`, `app/static/sw.j
   is in the stop block); Follow-ups have their own Date column in a range; Bought here has a Type column and a wider
   Part #; a drive whose counted time starts part-way says "(work time counted from 09:15)".
 - **Follow-ups**: the text fields ask the iPhone keyboard to check spelling, and ✨ (with AI on) fixes one follow-up.
+
+## PDF drawn from the exported JSON (built 2026-12-04, the user's ask)
+- The user wants to see in the PDF exactly what the agent gets. Every export (Download PDF / JSON, Zip, Email report,
+  the iPhone viewer) first builds the JSON in the chosen format (`export_data` in `app/__init__.py`), then draws the PDF
+  from that object (`export_pdf_bytes`): format 1 with `app/pdf.py` (from the JSON round-trip of the report, so nothing
+  outside the JSON can leak in), format 2 with `app/pdf_v2.py`. Things JobHub tracks that a format leaves out are not on
+  its PDF (format 2: no Records to update table, no Bought here type or Bought for, no hourly/project split, stop numbers
+  are list positions). The formats themselves are unchanged (the user: no changes to format 2).
+- **JSON format** picker on the Reports page (`tools.js`, `localStorage.export_format`; until picked it follows Settings
+  → Message format). It adds `&format=` to every link; the email sends `format`. The old "Send as format 2 (test)" tick
+  is gone. A format 2 email draws its PDF after the pictures are chosen, so the PDF says which were attached.
+- Format 2 PDF: header (format, revision, technician, what was left out), day totals, hours by category, one block per
+  stop (customer, IDs, times, breaks, drive with miles method, job and ticket action, same job as stop N, visit result,
+  work performed), a full-width Lines table (kind, item with SKU / QuickBooks item / notes, qty, unit price, amount or
+  paid, unit cost, billable), follow-ups, invoice request sent, "Since the last send" (removed_*), Not counted as stops,
+  fuel, mileage with method, timesheet, pictures (marked attached or not). Money is printed as the JSON's text with $.
+- **Range layout** (both formats): days with no stops are one line ("No stops: Thu Nov 26, Fri Nov 27."); zero
+  "Billed hourly" / "Project time" lines are hidden; Records to update has a date heading row per day instead of a Date
+  column; Part # and Ticket columns fit 12 digits.
