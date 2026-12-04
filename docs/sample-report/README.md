@@ -9,7 +9,7 @@ A made-up day (all names, addresses and coordinates are invented) that uses ever
 | `jobhub-daily-summary-2026-11-18.eml` | The email exactly as **Email report** sends it (open it in a mail app). Attachments: JSON, PDF, 2 pictures. |
 | `email-body.txt` | The subject and body of that email as plain text. |
 | `jobhub-daily-summary-2026-11-18.json` | The data. **The agent should use this, not the PDF.** |
-| `jobhub-daily-summary-2026-11-18.pdf` | The same report for people. |
+| `jobhub-daily-summary-2026-11-18.pdf` | The same report for people, drawn only from that JSON (format 1). |
 
 ## Message format 2 (`v2/`)
 Built to the agent's spec "JobHub message format, schema version 2" (with its section 8 answers and the sample review
@@ -21,6 +21,7 @@ made-up day, with the clinic visit booked as a calendar appointment and real-loo
 |---|---|
 | `v2/invoice-request-sample.json` + `-body.txt` | Invoice request for the Time & Material stop, **sent while still on site** at 10:22 (`still_on_site` true, 142 min). The parking is billed, so its receipt is attached. |
 | `v2/daily-summary-sample.json` + `-body.txt` | Daily summary, revision 1, sent after the day. The dental stop now ends 10:30:30 (150 min) and carries `invoice_request` (10:22, 142 min): the difference to flag. JSON, PDF and 2 pictures attached. |
+| `v2/daily-summary-sample.pdf` | The PDF attached to it, drawn only from that format 2 JSON: what is not in the JSON is not on the PDF. |
 | `v2/daily-summary-r2-sample.json` + `-body.txt` | The same day, revision 2 ("(update 2)", `supersedes` = revision 1): the supply house stop was deleted, the clinic's cable changed 60 → 80 ft (same `line_uid`) and its jacks were removed. |
 | `v2/late-notice-sample.json` + `-body.txt` | Late notice for the 12:00 clinic appointment; its `calendar_event_uid` and ticket match the clinic stop in the summary. |
 

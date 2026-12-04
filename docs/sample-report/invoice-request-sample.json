@@ -9,7 +9,7 @@
   },
   "date": "2026-11-18",
   "report_key": "2026-11-18",
-  "stop_uid": "f4984502-514b-4d34-a730-a06ef3659bdb",
+  "stop_uid": "2c765b38-cc19-431e-bc27-9d01950d9b25",
   "stop_number": 1,
   "customer": {
     "business_name": "Sample Dental Office",
@@ -97,6 +97,6 @@
     }
   ],
   "request_version": 1,
-  "sent_at": "2026-12-04T11:10-08:00",
+  "sent_at": "2026-12-04T13:52-08:00",
   "invoice_to_email": ""
 }

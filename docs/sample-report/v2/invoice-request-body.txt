@@ -15,8 +15,8 @@ Visit result: Complete
 Customer billing email: billing@dental.example
 Message format: 2
 Revision: 1
-Message ID: 9e085ac4-2dce-43da-88d4-a10362cf2aab
-Stop ID: 094a213a-3e14-4b99-9027-5ab61fec286f
+Message ID: d18c189c-a6bd-4c49-ab93-a8a8447d38ee
+Stop ID: 5dda91d5-9daf-4dd2-992d-dd17207a32a6
 Parts (JobHub prices; the invoice uses QuickBooks prices):
   140 ft x Cat 6 cable (C6-1000-BLU) $0.45 each
   4 ea x Keystone jack Cat 6 - white (IC1078F6WH) $6.50 each

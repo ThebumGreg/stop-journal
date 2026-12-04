@@ -5,7 +5,7 @@ Dates: 2026-11-18
 Technician: Sample Technician <tech@work.example>
 Message format: 2
 Revision: 2 (replaces the earlier email for these dates)
-Message ID: 79f20a27-7541-417a-8cb3-3fe811846cfe
+Message ID: 17678c52-1076-4458-a8d0-64789449de8f
 Confirmed stops: 2
 Attached: jobhub-daily-summary-2026-11-18-r2.json (the data)
 

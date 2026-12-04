@@ -244,6 +244,7 @@ def write_v2(out):
             ok(c.post(f"/api/export/email?from={D}", json={"json": True, "pdf": True, "photos": True}))
             day = SENT.pop(0)
             fn = save(out, "daily-summary-sample.json", day, ".json")
+            save(out, "daily-summary-sample.pdf", day, ".pdf")          # drawn from that JSON (app/pdf_v2.py)
             files = [p.get_filename() for p in day.iter_attachments()]
             open(os.path.join(out, "daily-summary-body.txt"), "w").write(
                 body_text(day) + "\n[attachment file names: " + "; ".join(files) + "]\n")

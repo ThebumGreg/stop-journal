@@ -19,7 +19,7 @@ from itsdangerous import BadSignature, URLSafeTimedSerializer
 from flask.sessions import SecureCookieSessionInterface
 from werkzeug.middleware.proxy_fix import ProxyFix
 
-from . import alerts, backup, calendar_feed, db, grammar, live, notify, parts, pdf, places, points, sample, service, settings
+from . import alerts, backup, calendar_feed, db, grammar, live, notify, parts, pdf, pdf_v2, places, points, sample, service, settings
 from . import ai, auth, webpush, equipment, invoice_request, kits, late, logs, mailer, message_v2, photos, receipt_inbox, receipts, summary, vendors
 from . import status as app_status
 from . import report as reports
@@ -658,11 +658,33 @@ def create_app(cfg=None, client=None, provider=None, start_background=None):
         rep = reports.build(conn, cfg, dates, lambda c, cf, d: ensure_day(c, cf, d))
         return rep if not filtered else reports.apply_omit(rep, reports.parse_omit(request.args.get("omit")))
 
-    def download(body, mimetype, rep, ext):
-        a, b = rep["date_from"], rep["date_to"]
-        name = f"jobhub-daily-summary-{a}" if a == b else f"jobhub-daily-summary-{a}_to_{b}"
-        return Response(body, mimetype=mimetype,
-                        headers={"Content-Disposition": f"{'inline' if request.args.get('inline') else 'attachment'}; filename={name}.{ext}"})
+    def export_format(cfg, given=None):
+        fmt = str(given or request.args.get("format") or cfg.message_format or "1")
+        if fmt not in ("1", "2"):
+            raise service.EditError("Format is 1 or 2.")
+        return fmt
+
+    def export_data(conn, cfg, fmt, rep):
+        """What a download exports, in format 1 or 2: (JSON object, file name stem, [(picture file name, photo id)]).
+        The PDF is drawn from this same object (export_pdf_bytes), so it shows exactly what the JSON holds."""
+        a, z = rep["date_from"], rep["date_to"]
+        if fmt == "2":
+            rev, sup = message_v2.daily_revision(conn, a, z)
+            msg, files = message_v2.daily_summary(conn, cfg, reports.date_range(a, z), lambda c, cf, d: ensure_day(c, cf, d),
+                                                  reports.parse_omit(request.args.get("omit")), rev, sup,
+                                                  datetime.now(ZoneInfo(cfg.app_tz)).timestamp())
+            return msg, message_v2.daily_stem(a, z, rev), files
+        obj = json.loads(json.dumps(rep, ensure_ascii=False))     # exactly what the .json file holds
+        name = f"jobhub-daily-summary-{a}" if a == z else f"jobhub-daily-summary-{a}_to_{z}"
+        return obj, name, [(p["file"], p["id"]) for d in obj["days"] for p in d.get("photos") or []]
+
+    def export_pdf_bytes(conn, cfg, obj, files):
+        """The PDF drawn from the exported JSON object (format 1: app/pdf.py, format 2: app/pdf_v2.py)."""
+        load = lambda pid: photos.get(conn, cfg.data_dir, pid)
+        if str(obj.get("schema_version")) == "2":
+            by_name = dict(files)
+            return pdf_v2.render(obj, lambda name: load(by_name[name]) if name in by_name else None)
+        return pdf.render(obj, load)
 
     @app.get("/api/export/check")
     def export_check():
@@ -670,27 +692,25 @@ def create_app(cfg=None, client=None, provider=None, start_background=None):
 
     @app.get("/api/export.json")
     def export_json():
-        """The JSON report. ?format=2 (or Message format 2 in Settings) gives the format the agent reads from emails,
-        as the next send would be numbered (revision)."""
+        """The JSON report in format 1 or 2 (?format=, else Settings → Message format). Format 2 is numbered as the
+        next send would be (revision)."""
         def go(conn, cfg):
             rep = build_report(conn, cfg)
-            if (request.args.get("format") or cfg.message_format) == "2":
-                a, z = rep["date_from"], rep["date_to"]
-                rev, sup = message_v2.daily_revision(conn, a, z)
-                msg, _ = message_v2.daily_summary(conn, cfg, reports.date_range(a, z), lambda c, cf, d: ensure_day(c, cf, d),
-                                                  reports.parse_omit(request.args.get("omit")), rev, sup,
-                                                  datetime.now(ZoneInfo(cfg.app_tz)).timestamp())
-                return Response(json.dumps(msg, indent=2, ensure_ascii=False), mimetype="application/json",
-                                headers={"Content-Disposition": f"{'inline' if request.args.get('inline') else 'attachment'}; "
-                                                                f"filename={message_v2.daily_stem(a, z, rev)}.json"})
-            return download(json.dumps(rep, indent=2, ensure_ascii=False), "application/json", rep, "json")
+            obj, name, _ = export_data(conn, cfg, export_format(cfg), rep)
+            return Response(json.dumps(obj, indent=2, ensure_ascii=False), mimetype="application/json",
+                            headers={"Content-Disposition": f"{'inline' if request.args.get('inline') else 'attachment'}; "
+                                                            f"filename={name}.json"})
         return with_conn(go)
 
     @app.get("/api/export.pdf")
     def export_pdf():
+        """The PDF drawn from the JSON of the same format (?format=), so it shows what that JSON holds."""
         def go(conn, cfg):
             rep = build_report(conn, cfg)
-            return download(pdf.render(rep, lambda pid: photos.get(conn, cfg.data_dir, pid)), "application/pdf", rep, "pdf")
+            obj, name, files = export_data(conn, cfg, export_format(cfg), rep)
+            return Response(export_pdf_bytes(conn, cfg, obj, files), mimetype="application/pdf",
+                            headers={"Content-Disposition": f"{'inline' if request.args.get('inline') else 'attachment'}; "
+                                                            f"filename={name}.pdf"})
         return with_conn(go)
 
     @app.post("/api/export/email")
@@ -708,8 +728,8 @@ def create_app(cfg=None, client=None, provider=None, start_background=None):
             a, z = rep["date_from"], rep["date_to"]
             name = f"jobhub-daily-summary-{a}" if a == z else f"jobhub-daily-summary-{a}_to_{z}"
             load = lambda pid: photos.get(conn, cfg.data_dir, pid)
-            body = pdf.render(rep, load) if b.get("pdf") else b""
-            fmt = str(b.get("format") or cfg.message_format)        # "2": the agent's test day before switching
+            make_pdf = (lambda obj, files: export_pdf_bytes(conn, cfg, obj, files)) if b.get("pdf") else None
+            fmt = export_format(cfg, b.get("format"))        # "2": the agent's test day before switching
             v2 = None
             if fmt == "2":
                 omit = reports.parse_omit(request.args.get("omit"))
@@ -717,7 +737,7 @@ def create_app(cfg=None, client=None, provider=None, start_background=None):
                                                                     lambda c, cf, d: ensure_day(c, cf, d), omit, rev, sup,
                                                                     datetime.now(ZoneInfo(cfg.app_tz)).timestamp(), mid)
             try:
-                sent = mailer.send_report(conn, cfg, rep, name, body,
+                sent = mailer.send_report(conn, cfg, rep, name, make_pdf,
                                           {k: bool(b.get(k)) for k in ("pdf", "json", "photos")}, load, v2)
             except mailer.MailError as e:
                 raise service.EditError(str(e))
@@ -764,7 +784,8 @@ def create_app(cfg=None, client=None, provider=None, start_background=None):
         def go(conn, cfg):
             from . import pdfview
             rep = build_report(conn, cfg)
-            body = pdf.render(rep, lambda pid: photos.get(conn, cfg.data_dir, pid))
+            obj, _, files = export_data(conn, cfg, export_format(cfg), rep)
+            body = export_pdf_bytes(conn, cfg, obj, files)
             a, b = rep["date_from"], rep["date_to"]
             try:
                 page = pdfview.html_page(body, f"JobHub Daily Summary {a}" + ("" if a == b else f" to {b}"))
@@ -779,20 +800,20 @@ def create_app(cfg=None, client=None, provider=None, start_background=None):
         (the names the PDF and the JSON give them). The same Include ticks apply."""
         def go(conn, cfg):
             rep = build_report(conn, cfg)
-            a, b = rep["date_from"], rep["date_to"]
-            name = f"jobhub-daily-summary-{a}" if a == b else f"jobhub-daily-summary-{a}_to_{b}"
+            obj, name, files = export_data(conn, cfg, export_format(cfg), rep)
             load = lambda pid: photos.get(conn, cfg.data_dir, pid)
             buf = io.BytesIO()
             with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
-                z.writestr(f"{name}.pdf", pdf.render(rep, load))
-                z.writestr(f"{name}.json", json.dumps(rep, indent=2, ensure_ascii=False))
-                for day in rep["days"]:
-                    for p in day.get("photos") or []:
-                        data = load(p["id"])
-                        if data:          # JPEGs are already compressed: stored as they are
-                            z.writestr(zipfile.ZipInfo(p["file"], date_time=time.localtime()[:6]), data,
-                                       compress_type=zipfile.ZIP_STORED)
-            return download(buf.getvalue(), "application/zip", rep, "zip")
+                z.writestr(f"{name}.pdf", export_pdf_bytes(conn, cfg, obj, files))
+                z.writestr(f"{name}.json", json.dumps(obj, indent=2, ensure_ascii=False))
+                for fname, pid in files:
+                    data = load(pid)
+                    if data:          # JPEGs are already compressed: stored as they are
+                        z.writestr(zipfile.ZipInfo(fname, date_time=time.localtime()[:6]), data,
+                                   compress_type=zipfile.ZIP_STORED)
+            return Response(buf.getvalue(), mimetype="application/zip",
+                            headers={"Content-Disposition": f"{'inline' if request.args.get('inline') else 'attachment'}; "
+                                                            f"filename={name}.zip"})
         return with_conn(go)
 
     @app.post("/api/day/<date>/sync")
