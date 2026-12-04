@@ -42,8 +42,7 @@ def test_back_to_same_site_is_one_stop_with_lunch_note(tmp_path):
     assert s["time_on_site_minutes"] == 180                                 # 4 h elapsed minus 1 h lunch trip
     assert "Morning work" in s["work_performed"] and "Afternoon work" in s["work_performed"]
     assert j["summary"]["on_site_minutes"] == 180 and j["summary"]["drive_minutes"] == 0
-    assert any(e["reason"] == "Lunch" for e in j["excluded"])
-    assert not any(e["departure"] == "12:00" for e in j["excluded"])
+    assert j["excluded"] == []                                        # not counted: left out of exports
     from tests.test_export import pdf_text
     import re
     flat = re.sub(r"\s+", " ", pdf_text(c.get(f"/api/export.pdf?from={D}")))
@@ -142,6 +141,6 @@ def test_pdf_names_the_kind_of_place_not_the_previous_stop_and_recap_lunch_is_pl
     text = pdf_text(c.get(f"/api/export.pdf?from={D}"))
     flat = re.sub(r"\s+", " ", text)
     assert "mi from Home" in flat and "mi from Client" in flat and "mi from Acme" not in flat
-    recap = flat.split("Day recap (timesheet)")[1].split("How to read")[0]
+    recap = flat.split("Day recap (timesheet)")[1].split("Records to update")[0]
     assert "Lunch 40 min" in recap and "paid, not billed" not in recap
     assert "Lunch (paid, not billed)" in flat.split("Day recap")[0]            # the top section keeps its wording

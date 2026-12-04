@@ -73,12 +73,15 @@ made-up day, with the clinic visit booked as a calendar appointment and real-loo
   `consumable` and `stock` lines are never charged: `unit_price` and `amount` are "", what we paid is in `unit_cost`
   (a consumable never bought through JobHub shows its catalog price there). Additions: `qbo_item_name` (the QuickBooks
   product/service name from the QuickBooks parts import; `qbo_item_id` is "" because that export has no item ID), and
-  on `stock` lines `amount_paid` (the total paid for the line). `receipt_photo_uid` is filled for expense and stock
+  on `stock` lines `amount_paid` (the total paid for the line) and `bought_type` (added 2026-12-04: `part`,
+  `consumable` or `tool`, as the technician marked it; a `stock` line is never billed at that stop). `receipt_photo_uid` is filled for expense and stock
   lines when the stop has exactly one receipt picture.
 - **Daily summary**: `records_to_update` and top-level `follow_ups` are gone. Additions per day: `removed_stops`,
   `removed_line_uids`, `removed_follow_up_uids` (above), `totals.stops_confirmed` / `stops_excluded`, `end_day.time` /
   `miles_to_home`, and `fuel[].stop_uid` (the ID of the fuel stop, which is not in `stops`: fill-ups count as drive
-  time, so the stop is listed under `excluded`). `excluded[].end` is "" for the End Day stop. Omitted sections are
+  time). Since 2026-12-04 `excluded` is always `[]` and `stops_excluded` 0: what was not counted (personal stops,
+  traffic, the End Day mark) is left out of the message, and the `timesheet` holds only the work day (Start day to
+  End day), with a traffic slow-down joined into the drive it sat in. Omitted sections are
   empty (`[]`, `""`, `null`), never missing; `omitted` lists the keys `costs`, `expenses`, `fuel`, `photos`,
   `materials`, `categories`, `follow_ups`, `mileage`, `recap`, `coordinates`.
 - **Invoice request**: `stop` is the same Stop object as in the daily summary. When sent while still on site
@@ -107,8 +110,9 @@ made-up day, with the clinic visit booked as a calendar appointment and real-loo
 - Find emails whose subject starts with `JobHub Daily Summary`. A subject ending `(update N)` replaces the earlier email
   for the same dates: update what was written from the earlier one, do not add it twice.
 - `schema_version` is "1". New fields may be added later; ignore fields you don't know.
-- Only stops in `days[].stops` (confirmed) are work to record. `days[].excluded` is listed by time only on purpose
-  (Personal, Lunch, fuel stops, End Day) and must not create records.
+- Only stops in `days[].stops` (confirmed) are work to record. `days[].excluded` is always `[]` since 2026-12-04
+  (what was not counted is left out) and `summary.stops_excluded` 0. The `timesheet` covers only the work day, and a
+  traffic slow-down is part of its drive row ("Drive: Home to Acme"), not a row of its own.
 - `records_to_update` is the one-row-per-stop list to act on: business name, address, arrival, departure, category,
   job reference, work performed, parts used.
 - **Identify each stop by `stop_uid`**, never by `stop_number` (numbers shift when stops are added, merged or split).

@@ -189,7 +189,7 @@ def test_pdf_shows_the_new_sections(tmp_path):
         assert needle in flat, needle
     assert "Expenses $12.50" in flat                                  # the top section total
     rec = text.index("Records to update")
-    assert rec < text.index("Follow-ups", rec) < text.index("Day recap")       # the section after the records table
+    assert text.index("Day recap") < rec < text.index("Follow-ups", rec)       # the day's recap closes its section
     assert "0 h 10 min" not in flat and "0 h 50 min" not in flat
 
 

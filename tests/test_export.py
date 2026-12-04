@@ -57,8 +57,9 @@ def test_json_report_structure_and_values(tmp_path):
     assert 4 < s2["drive_from_previous_stop"]["miles_approx"] < 5
     assert day["summary"]["stops_confirmed"] == 2 and day["summary"]["on_site_minutes"] == 120
     assert day["summary"]["drive_minutes"] == s2["drive_from_previous_stop"]["minutes"]
-    assert [(e["arrival"], e["reason"]) for e in day["excluded"]] == [
-        ("12:00", "Personal"), ("13:30", "Not confirmed")]
+    assert day["excluded"] == [] and day["summary"]["stops_excluded"] == 0       # not counted: left out of exports
+    chk = c.get(f"/api/export/check?from={D}").json
+    assert (chk["not_confirmed"], chk["personal"]) == (1, 1)                       # still counted before exporting
     rec = rep["records_to_update"]
     assert [x["business_name"] for x in rec] == ["Acme Hardware", "Beta Plumbing"]
     assert rec[0]["parts_used"] == ["2 x 1/2 in. ball valve (BV-050)"]
@@ -90,7 +91,7 @@ def test_pdf_text_extraction_every_field_in_sensible_order(tmp_path):
     top = flat.split("Stop 1")[0]
     assert "Generated at" not in top and "Timezone" not in top and "Report schema version" not in top
     assert "Drive after last stop" not in top
-    assert "America/Los_Angeles" in flat.split("How to read this report")[1]       # the timezone is stated in the notes
+    assert "Times 24-hour local time (America/Los_Angeles)" in top                 # the timezone is stated once, at the top
     # summary
     for needle in ("On-site time", "120 min (2 h 00 min)", "Drive time", "Approximate miles", "Stops confirmed"):
         assert needle in flat
@@ -103,15 +104,14 @@ def test_pdf_text_extraction_every_field_in_sensible_order(tmp_path):
                    "8.75", "Beta Plumbing", "9 Oak Ave", "Quoted job."):
         assert needle in flat, needle
     # records table, excluded section (times only), instructions
-    assert "Personal" not in text.split("Day recap")[1].split("How to read")[0]      # personal stops are not listed
+    assert "Personal" not in text.split("Day recap")[1].split("Records to update")[0]   # personal stops are not listed
     assert "13:30 14:00 Not confirmed (left out)" in flat and "12:00 12:45" not in flat
     assert "Secret Diner" not in text and "Phone job" not in text
-    assert "How to read this report" in flat and "do not create records for them" in flat
+    assert "How to read this report" not in flat                       # removed (the user's ask, 2026-12-04)
 
     pos = 0
     assert "Day summary" not in text and "Excluded" not in text        # header + summary are one section; recap replaces Excluded
-    for marker in ("JobHub Daily Summary", "On-site time", "Stop 1", "Stop 2", "Records to update",
-                   "Day recap", "How to read this report"):
+    for marker in ("JobHub Daily Summary", "On-site time", "Stop 1", "Stop 2", "Day recap", "Records to update"):
         i = text.find(marker, pos)
         assert i >= 0, marker
         pos = i + 1
@@ -214,7 +214,7 @@ def test_omit_sections_from_json_and_pdf(tmp_path):
     assert "Unit cost" not in text and "8.75" not in text
     assert "Clock in" not in text and "Day recap (timesheet): the day" not in text
     assert "BV-050" in text                       # the part itself is still listed
-    assert re.search(r"Left out of this export on purpose.*Part and material costs", text.replace("\n", " "))
+    assert re.search(r"Left out on purpose.*Part and material costs", text.replace("\n", " "))
     full_text = pdf_text(c.get(f"/api/export.pdf?from={D}"))
     assert "Unit cost" in full_text and "Clock in" in full_text and "Left out of this export" not in full_text
 

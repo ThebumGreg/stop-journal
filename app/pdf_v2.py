@@ -26,21 +26,6 @@ VISIT = {"complete": "Complete", "return_visit": "Return visit needed", "waiting
 END_KIND = {"home": "at home", "personal": "at a Personal stop", "job": "at {place}"}
 MILES_METHOD = {"gps": "recorded", "routed": "road route", "estimate": "estimate"}
 
-NOTES = [
-    "This PDF is drawn only from the attached format 2 JSON (schema_version 2): what is not on it is not in the JSON. "
-    "All times are 24-hour local time ({tz}); the JSON has them as full ISO date-times.",
-    "Day summary: the day's totals (JSON days[].totals). Billable on-site time leaves out non-billable categories. "
-    "Total paid time is on-site time plus drive time, plus lunch when lunch is paid. Work day and End Day: when the "
-    "work day began and ended; when it ended away from home the drive home is not work time.",
-    "Stop blocks: one per confirmed stop, in time order (days[].stops[]). Stop numbers are their place in this list; "
-    "the JSON identifies a stop by its stop_uid. HubSpot ticket shows the ticket ID, else what to do (ticket_action). "
-    "Lines: what was used on the stop (part, consumable, expense) and stock bought there (stock).",
-    "Not counted as stops (days[].excluded): personal stops, lunch, traffic, fuel stops and the End Day mark.",
-    "Mileage is measured Home to Home through the work stops in order; Method says how each leg was measured. "
-    "The timesheet lists the day in time order; unpaid entries are in brackets.",
-]
-
-
 def _t(iso):
     """'2026-11-18T08:00:00-08:00' -> '08:00' ('' stays '')."""
     return datetime.fromisoformat(iso).strftime("%H:%M") if iso else ""
@@ -80,7 +65,8 @@ def _lines_table(lines, st):
         price = _money(ln["unit_price"])
         amount = _money(ln.get("amount_paid", "")) + " paid" if ln["kind"] == "stock" and ln.get("amount_paid") \
             else _money(ln["amount"])
-        rows.append([_p(ln["kind"], S), _p(item, S), _p(f"{ln['quantity']:g} {ln['unit']}" if isinstance(ln["quantity"], (int, float))
+        kind = ln["kind"] if ln["kind"] != "stock" else f"bought: {ln.get('bought_type') or 'part'}"
+        rows.append([_p(kind, S), _p(item, S), _p(f"{ln['quantity']:g} {ln['unit']}" if isinstance(ln["quantity"], (int, float))
                                                        else f"{ln['quantity']} {ln['unit']}", S),
                      _p(price, S), _p(amount, S), _p(_money(ln["unit_cost"]), S), _p(_yes(ln["billable"]), S)])
     return _grid(["Kind", "Item", "Qty", "Unit price", "Amount", "Unit cost", "Billable"], rows,
@@ -102,7 +88,7 @@ def _stop(n, s, st, num_of):
     if c.get("site_contact"):
         rows.append(("Site contact", c["site_contact"]))
     if s.get("calendar_event_uid"):
-        rows.append(("Calendar appointment", "matched (calendar_event_uid)"))
+        rows.append(("Calendar appointment", "Matched to your calendar"))
     rows += [("Arrival", _t(s["arrival"])), ("Departure", _t(s["departure"])),
              ("Time on site", _hm(s["time_on_site_minutes"]) + (" (breaks not included)" if s["breaks"] else ""))]
     for b in s["breaks"]:
@@ -133,7 +119,7 @@ def _stop(n, s, st, num_of):
                                              f"{_t(inv['billed_through'])}, {_hm(inv['time_on_site_minutes'])}"))
     out = [Paragraph(f"Stop {n}", st["h2"]), _kv(rows, st, label_w=LABEL_W)]
     if s["lines"]:                   # full width: seven columns do not fit beside the labels
-        out += [Spacer(1, 4), Paragraph("Lines (parts, consumables, expenses used; stock bought here)", st["label"]),
+        out += [Spacer(1, 4), Paragraph("Lines (parts, consumables and expenses used here; items bought here)", st["label"]),
                 _lines_table(s["lines"], st)]
     return out
 
@@ -144,7 +130,7 @@ def _summary(day):
     if t["lunch_minutes"]:
         rows.append(("Lunch (paid, not billed)" if t["lunch_paid"] else "Lunch (unpaid)", _hm(t["lunch_minutes"])))
     rows.append(("Drive time", _hm(t["drive_minutes"])))
-    for k, label in (("traffic_minutes", "Traffic (in drive time)"), ("fuel_stop_minutes", "Fuel stops (in drive time)"),
+    for k, label in (("fuel_stop_minutes", "Fuel stops (in drive time)"),
                      ("short_break_minutes", "Short breaks"), ("unpaid_break_minutes", "Personal breaks (unpaid)")):
         if t.get(k):
             rows.append((label, _hm(t[k])))
@@ -280,6 +266,7 @@ def render(msg, load_attachment=None):
     period = (f"{msg['date_from']} to {msg['date_to']}" if multi else
               datetime.fromisoformat(msg["date_from"]).strftime("%A, %Y-%m-%d"))
     head = [("Period" if multi else "Date", period), ("Message format", f"{msg['schema_version']} ({msg['type']})"),
+            ("Times", f"24-hour local time ({msg['timezone']})"),
             ("Revision", str(msg["revision"]) + ("" if not msg["supersedes"] else " (replaces the earlier send)"))]
     tech = msg.get("technician") or {}
     if tech.get("name") or tech.get("email"):
@@ -309,16 +296,10 @@ def render(msg, load_attachment=None):
             story += [Spacer(1, 4), _p("No confirmed stops.", st["base"])]
         for n, s in enumerate(day["stops"], 1):
             story.extend(_stop(n, s, st, num_of))
-        story.extend(_excluded(day, st, multi))
-    for day in msg["days"]:
-        if day not in empty:
-            story.extend(_fuel(day, st, multi))
-    for day in msg["days"]:
-        if day not in empty:
-            story.extend(_mileage(day, st, multi))
-            story.extend(_timesheet(day, st, multi))
+        story.extend(_excluded(day, st, False))
+        story.extend(_fuel(day, st, False))          # the day's fuel, mileage and timesheet close its own section
+        story.extend(_mileage(day, st, False))
+        story.extend(_timesheet(day, st, False))
     story.extend(_pictures(msg, st, load_attachment))
-    story.append(KeepTogether([Paragraph("How to read this report", st["h1"])] +
-                              [_p(f"{i}. {t.replace('{tz}', msg['timezone'])}", st["small"]) for i, t in enumerate(NOTES, 1)]))
     doc.build(story, onFirstPage=footer, onLaterPages=footer)
     return buf.getvalue()

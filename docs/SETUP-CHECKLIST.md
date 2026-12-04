@@ -222,3 +222,10 @@ Needs section 10 done (the https address) and iOS 16.4 or later.
 - [ ] Nov 23 to Dec 2 range (format 1): Nov 26 to 29 are one "No stops" line; Records to update has a date row per day
       and the ticket numbers fit on one line; no "Project time 0 min" lines.
 - [ ] Email report sends the format picked on the Reports page (the email history line says "format 2").
+
+## 16. Report round 3 (built 2026-12-04)
+- [ ] Update the server (section 1) and reload.
+- [ ] Nov 23 to Dec 2, format 2: no "Not counted as stops" tables; each day ends with its Fuel, Mileage and Day recap;
+      no "How to read" page.
+- [ ] Nov 25 and Nov 30 recap: one drive "Home to Faithful Companion" / "Home to WoodSpring" with no Traffic row.
+- [ ] Dec 1 Home Depot: the MKE lines show "bought: consumable" (format 2) / Type Consumable (format 1).

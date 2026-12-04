@@ -1,8 +1,8 @@
 {
   "schema_version": "2",
   "type": "invoice_request",
-  "message_id": "d18c189c-a6bd-4c49-ab93-a8a8447d38ee",
-  "subject_key": "5dda91d5-9daf-4dd2-992d-dd17207a32a6",
+  "message_id": "b0295fa1-4e12-49c7-b4e6-78b2ed51bd66",
+  "subject_key": "59597803-e4ea-4953-be4d-c1abb09b45d0",
   "revision": 1,
   "supersedes": null,
   "sent_at": "2026-11-18T10:22:00-08:00",
@@ -17,7 +17,7 @@
   },
   "omitted": [],
   "stop": {
-    "stop_uid": "5dda91d5-9daf-4dd2-992d-dd17207a32a6",
+    "stop_uid": "59597803-e4ea-4953-be4d-c1abb09b45d0",
     "date": "2026-11-18",
     "place_type": "client",
     "calendar_event_uid": "",
@@ -64,7 +64,7 @@
     "work_performed": "Ran two Cat 6 drops from the network rack to the front desk.\nTerminated both ends with keystone jacks and tested: both pass.\nRelabeled the patch panel ports 12 and 13.",
     "lines": [
       {
-        "line_uid": "1ab68362-824d-4b84-b5aa-f35d6f5bee03",
+        "line_uid": "75791d95-bdb2-442b-8e28-59a680ab86e4",
         "kind": "part",
         "name": "Cat 6 cable",
         "sku": "C6-1000-BLU",
@@ -80,7 +80,7 @@
         "notes": ""
       },
       {
-        "line_uid": "cf63b272-a349-46dc-a1c4-c1fb3a8f78aa",
+        "line_uid": "4d1105ff-20ce-4958-8304-b32bb4a40efc",
         "kind": "part",
         "name": "Keystone jack Cat 6 - white",
         "sku": "IC1078F6WH",
@@ -96,7 +96,7 @@
         "notes": ""
       },
       {
-        "line_uid": "42c4ad76-1f2a-4526-8a7a-5b41b91c5bc1",
+        "line_uid": "e71ab6f5-6cc2-47dc-a9dd-a63e79d7a93f",
         "kind": "consumable",
         "name": "Zip ties 8 in",
         "sku": "",
@@ -112,7 +112,7 @@
         "notes": ""
       },
       {
-        "line_uid": "494bcd05-4e48-4589-aad9-753bbce995ef",
+        "line_uid": "75985d48-8bf9-44f1-ba58-2bd45ee47848",
         "kind": "expense",
         "name": "Parking",
         "sku": "",
@@ -124,14 +124,14 @@
         "amount": "12.00",
         "unit_cost": "12.00",
         "billable": true,
-        "receipt_photo_uid": "9352cabe-4317-4c33-aa6b-f0540e3e03a2",
+        "receipt_photo_uid": "c417ed2d-4293-4bcc-a64f-d80a15d7aae4",
         "notes": ""
       }
     ],
     "follow_ups": [],
     "photo_uids": [
-      "9352cabe-4317-4c33-aa6b-f0540e3e03a2",
-      "0f76f804-fdf0-43f9-a49a-e717251c5741"
+      "c417ed2d-4293-4bcc-a64f-d80a15d7aae4",
+      "8ea9008a-164a-4003-924e-374660af69d5"
     ],
     "invoice_request": null
   },
@@ -140,22 +140,22 @@
   "invoice_to_email": "billing@dental.example",
   "photos": [
     {
-      "photo_uid": "9352cabe-4317-4c33-aa6b-f0540e3e03a2",
-      "stop_uid": "5dda91d5-9daf-4dd2-992d-dd17207a32a6",
+      "photo_uid": "c417ed2d-4293-4bcc-a64f-d80a15d7aae4",
+      "stop_uid": "59597803-e4ea-4953-be4d-c1abb09b45d0",
       "kind": "receipt",
       "label": "Receipt: Stop 1, Sample Dental Office, 08:00. Parking receipt",
       "caption": "Parking receipt",
-      "attachment": "photo-9352cabe-4317-4c33-aa6b-f0540e3e03a2.jpg",
+      "attachment": "photo-c417ed2d-4293-4bcc-a64f-d80a15d7aae4.jpg",
       "attached": true,
       "taken_at": "2026-11-18T08:03:41-08:00"
     },
     {
-      "photo_uid": "0f76f804-fdf0-43f9-a49a-e717251c5741",
-      "stop_uid": "5dda91d5-9daf-4dd2-992d-dd17207a32a6",
+      "photo_uid": "8ea9008a-164a-4003-924e-374660af69d5",
+      "stop_uid": "59597803-e4ea-4953-be4d-c1abb09b45d0",
       "kind": "photo",
       "label": "Photo: Stop 1, Sample Dental Office, 08:00. Patch panel after relabel",
       "caption": "Patch panel after relabel",
-      "attachment": "photo-0f76f804-fdf0-43f9-a49a-e717251c5741.jpg",
+      "attachment": "photo-8ea9008a-164a-4003-924e-374660af69d5.jpg",
       "attached": false,
       "taken_at": "2026-11-18T10:12:05-08:00"
     }

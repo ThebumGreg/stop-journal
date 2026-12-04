@@ -157,7 +157,8 @@ def lines(src, omit):
                     "billable": bool(p["billable"]) and kind in ("part", "expense"),
                     "receipt_photo_uid": receipt if kind == "expense" else "", "notes": p.get("notes") or ""})
     for b in src.get("bought") or []:
-        out.append({"line_uid": b.get("uid") or "", "kind": "stock", "name": b["name"], "sku": b["sku"] or "",
+        out.append({"line_uid": b.get("uid") or "", "kind": "stock", "bought_type": b.get("type") or "part",
+                    "name": b["name"], "sku": b["sku"] or "",
                     "qbo_item_id": "", "qbo_item_name": b.get("qbo_item") or "",
                     "quantity": qty(b["qty"]), "unit": b["unit"] or "ea", "unit_price": "", "amount": "",
                     "unit_cost": money(b.get("each"), unit=True) if costs else "",
@@ -279,11 +280,10 @@ def day(conn, cfg, payload, sites, omit):
             "by_category": [] if "categories" in omit else [
                 {"category": c["category"], "billing": c["billing"], "on_site_minutes": c["on_site_minutes"]}
                 for c in sm["hours_by_category"]],
-            "stops_confirmed": sm["stops_confirmed"], "stops_excluded": sm["stops_excluded"],
+            "stops_confirmed": sm["stops_confirmed"], "stops_excluded": 0,      # not counted: left out (2026-12-04)
         },
         "stops": stops,
-        "excluded": [{"start": iso(x["_start"], tz), "end": iso(x["_end"], tz), "reason": x["reason"]}
-                     for x in d["excluded"]],
+        "excluded": [],             # personal stops, traffic, End Day: kept out of the message (the user's ask, 2026-12-04)
         "timesheet": [] if "recap" in omit else [
             {"start": iso(r["_start"], tz), "end": iso(r["_end"], tz), "type": r["type"], "description": r["description"],
              "minutes": r["minutes"], "paid": r["paid"]} for r in d["timesheet"]],

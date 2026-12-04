@@ -8,7 +8,7 @@
   "date_from": "2026-11-18",
   "date_to": "2026-11-18",
   "timezone": "America/Los_Angeles",
-  "generated_at": "2026-12-04T13:52:02-08:00",
+  "generated_at": "2026-12-04T15:09:21-08:00",
   "days": [
     {
       "date": "2026-11-18",
@@ -31,7 +31,7 @@
         "lunch_paid": true,
         "miles_approx": 20.2,
         "stops_confirmed": 3,
-        "stops_excluded": 4,
+        "stops_excluded": 0,
         "hours_by_category": [
           {
             "category": "Time & Material",
@@ -185,7 +185,7 @@
             "from": "Home",
             "to": "Sample Dental Office",
             "to_id": 2,
-            "to_stop_uid": "2c765b38-cc19-431e-bc27-9d01950d9b25",
+            "to_stop_uid": "6b4eddc2-93a2-424d-b194-ac70c32c90f3",
             "miles": 4.5,
             "method": "gps"
           },
@@ -193,7 +193,7 @@
             "from": "Sample Dental Office",
             "to": "Sample Supply House",
             "to_id": 4,
-            "to_stop_uid": "f5132619-78f3-483f-9dff-56705cf7f854",
+            "to_stop_uid": "ade69580-96d8-4352-a703-8a57d4f4fa39",
             "miles": 3.6,
             "method": "gps"
           },
@@ -201,7 +201,7 @@
             "from": "Sample Supply House",
             "to": "Sample Medical Clinic",
             "to_id": 6,
-            "to_stop_uid": "7edd3442-2388-4e49-95e5-3e8ff60d0d15",
+            "to_stop_uid": "08de8835-22c6-4d87-85dd-7b673073654a",
             "miles": 6.2,
             "method": "estimate"
           },
@@ -226,7 +226,7 @@
       "stops": [
         {
           "stop_number": 1,
-          "stop_uid": "2c765b38-cc19-431e-bc27-9d01950d9b25",
+          "stop_uid": "6b4eddc2-93a2-424d-b194-ac70c32c90f3",
           "added_from_receipt": false,
           "business_name": "Sample Dental Office",
           "address": "100 Example Ave, Suite 210, Los Angeles, CA 90012",
@@ -322,14 +322,14 @@
           ],
           "invoice_request": {
             "version": 1,
-            "sent_at": "2026-12-04T13:52-08:00",
+            "sent_at": "2026-12-04T15:09-08:00",
             "billed_through": "10:30",
             "time_on_site_minutes": 150
           }
         },
         {
           "stop_number": 2,
-          "stop_uid": "f5132619-78f3-483f-9dff-56705cf7f854",
+          "stop_uid": "ade69580-96d8-4352-a703-8a57d4f4fa39",
           "added_from_receipt": false,
           "business_name": "Sample Supply House",
           "address": "200 Vendor Way, Los Angeles, CA 90012",
@@ -394,7 +394,7 @@
         },
         {
           "stop_number": 3,
-          "stop_uid": "7edd3442-2388-4e49-95e5-3e8ff60d0d15",
+          "stop_uid": "08de8835-22c6-4d87-85dd-7b673073654a",
           "added_from_receipt": false,
           "business_name": "Sample Medical Clinic",
           "address": "300 Example Blvd, Los Angeles, CA 90013",
@@ -479,35 +479,14 @@
           "invoice_request": null
         }
       ],
-      "excluded": [
-        {
-          "arrival": "07:00",
-          "departure": "07:40",
-          "reason": "Personal"
-        },
-        {
-          "arrival": "10:42",
-          "departure": "10:56",
-          "reason": "Fuel stop (counted as drive time)"
-        },
-        {
-          "arrival": "11:39",
-          "departure": "12:09",
-          "reason": "Lunch"
-        },
-        {
-          "arrival": "15:06",
-          "departure": "",
-          "reason": "End Day"
-        }
-      ]
+      "excluded": []
     }
   ],
   "records_to_update": [
     {
       "date": "2026-11-18",
       "stop_number": 1,
-      "stop_uid": "2c765b38-cc19-431e-bc27-9d01950d9b25",
+      "stop_uid": "6b4eddc2-93a2-424d-b194-ac70c32c90f3",
       "business_name": "Sample Dental Office",
       "address": "100 Example Ave, Suite 210, Los Angeles, CA 90012",
       "arrival": "08:00",
@@ -544,7 +523,7 @@
     {
       "date": "2026-11-18",
       "stop_number": 2,
-      "stop_uid": "f5132619-78f3-483f-9dff-56705cf7f854",
+      "stop_uid": "ade69580-96d8-4352-a703-8a57d4f4fa39",
       "business_name": "Sample Supply House",
       "address": "200 Vendor Way, Los Angeles, CA 90012",
       "arrival": "11:06",
@@ -574,7 +553,7 @@
     {
       "date": "2026-11-18",
       "stop_number": 3,
-      "stop_uid": "7edd3442-2388-4e49-95e5-3e8ff60d0d15",
+      "stop_uid": "08de8835-22c6-4d87-85dd-7b673073654a",
       "business_name": "Sample Medical Clinic",
       "address": "300 Example Blvd, Los Angeles, CA 90013",
       "arrival": "12:21",
@@ -606,7 +585,7 @@
     {
       "date": "2026-11-18",
       "stop_number": 3,
-      "stop_uid": "7edd3442-2388-4e49-95e5-3e8ff60d0d15",
+      "stop_uid": "08de8835-22c6-4d87-85dd-7b673073654a",
       "business_name": "Sample Medical Clinic",
       "what": "Send the customer a quote for 6 patch cords",
       "owner": "Office",
@@ -617,7 +596,7 @@
     {
       "date": "2026-11-18",
       "stop_number": 3,
-      "stop_uid": "7edd3442-2388-4e49-95e5-3e8ff60d0d15",
+      "stop_uid": "08de8835-22c6-4d87-85dd-7b673073654a",
       "business_name": "Sample Medical Clinic",
       "what": "Return visit",
       "owner": "Me",
