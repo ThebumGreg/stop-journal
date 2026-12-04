@@ -187,7 +187,7 @@ def test_pdf_shows_the_new_sections(tmp_path):
                    "Category Time & Material (billed hourly)", "HubSpot ticket 1042", "Visit result Complete",
                    "Expenses", "Parking", "12.50", "Order the second valve", "Send the quote", "2026-11-25"):
         assert needle in flat, needle
-    assert "Expenses 12.50" in flat                                  # the top section total
+    assert "Expenses $12.50" in flat                                  # the top section total
     rec = text.index("Records to update")
     assert rec < text.index("Follow-ups", rec) < text.index("Day recap")       # the section after the records table
     assert "0 h 10 min" not in flat and "0 h 50 min" not in flat

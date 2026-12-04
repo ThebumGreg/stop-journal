@@ -117,7 +117,7 @@ and add or update a section there when you build something. This file holds only
   `podman run --rm --network host mcr.microsoft.com/playwright/python:v1.49.0-noble` (`pip install playwright==1.49.0`
   inside), Firefox desktop and the iPhone 13 WebKit profile. Do this for any change to page scripts.
 
-## Action plan (updated 2026-11-28)
+## Action plan (updated 2026-12-04)
 QuickBooks makes estimates and invoices; a HubSpot service ticket holds the job. Match on the HubSpot ticket number
 (calendar `Ticket:` line, then the stop's ticket); the QuickBooks estimate number is info.
 
@@ -125,7 +125,11 @@ A. User status: deployed through the router fix; test invite works; Anthropic ke
    Testing next: calendar invites over a work day, Outlook appointments, the phone app, Bought here, running late, Send
    for invoice (checklist 7, 7b, 7c). User to do: parts clean-up, HubSpot company IDs CSV, QuickBooks parts import.
 
-B. Built 2026-12-02 (from the 2026-12-01 log): the day page no longer waits on Overpass (gas-station checks run in the
+B. Built 2026-12-04 (the user's review of the day page and six reports): quiet-phone stops, Start day at an off-clock
+   stop = when you left, Start/End tags on stops, Day complete badge, office stops Internal operations with no ticket,
+   billable split hourly/project, same job twice a day, Site survey category, Bought here Part/Consumable/Tool and Bought
+   for, positions from the saved place, PDF layout and $ (docs/FEATURES.md, last section). User to test: checklist 14.
+   Built 2026-12-02 (from the 2026-12-01 log): the day page no longer waits on Overpass (gas-station checks run in the
    background; a failed mirror is skipped 10 min), and the log names a sync stall (phone quiet vs Recorder down, holes in
    the points, slow background checks). User to test: the update, then the day page on the phone.
    Built 2026-11-26 to 28: hardening for the tunnel plus split DNS, status API for Homepage / Uptime Kuma (checklist

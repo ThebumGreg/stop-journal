@@ -906,3 +906,47 @@ Replaces Pushover over time. `app/webpush.py`, `app/notify.py`, `app/static/sw.j
   error opens itself; `/settings#<group-slug>` opens one (links from other pages use it). Keys in `settings.ADVANCED`
   sit under "Show advanced". Help shows its first sentence; the rest is under "More" (`settings.split_help`).
 
+
+## Day and report review (built 2026-12-04, from the user's review of six reports)
+- **Quiet phone** (`detect.quiet_depart`, step 3b; every day): OwnTracks in Significant mode sends nothing while parked.
+  An item with 2+ points, then silence longer than `stop_max_gap_min`, then a point more than the stop radius away,
+  lasts until that point minus the estimated drive (straight line x1.25 at ~25 mph, min 5 min). Today only, the last
+  item (no point after it) is classed by the time up to now (`detect(..., now=service.now_if_today)`) so it shows as a
+  stop after 10 min, but its departure stays at its last point (stored stops only grow). `QUIET_MAX_S` (8 h) caps both.
+  The drive after a quiet stop gets `gap` from `service.quiet_gap` (silence from the last point at the stop), so it is
+  marked estimated. A phone that dies while driving can add a wrong stop: it stays a Draft to delete.
+- **Start day / End day at a stop** (`mark_from_stop`, `off_clock_edge`): at an off-clock stop (Personal, Lunch, Short
+  break) the day starts when you LEFT it and ends when you ARRIVED; at a work stop (job, vendor, office, gas) the other
+  way round. A Lunch or Short break used this way becomes Personal. `drive_counts`: the first drive that ends after the
+  start mark, out of a Personal stop, counts (it used to be only the day's first drive).
+- **Tags, not rows**: the stop where the day started (`start_stop`, payload `start_stop_id`) shows "▶ Start day 07:38",
+  the stop where it ended "■ End day 15:06" with the miles-home note under it (`endNote`, day.js); no separate End Day row.
+- **Day complete** (`service.day_status`, payload `day_status` {complete, reasons, next_id, stops, finished}): Start and End
+  day set and every work stop between them finished (`work_stops` / `unfinished`, shared with the Home page: Confirmed
+  and nothing missing; Personal, Lunch, Traffic, short breaks and short Draft stops do not count). The toolbar badge
+  "✓ Day complete" / "Not complete: no End day · 2 stops not finished ›" opens the next unfinished stop.
+- **Office stops are Internal operations**: confirming an office or vendor stop with no category sets it; the report
+  treats any office/vendor stop with no category as Internal operations (`report.internal_stop`). They need no ticket:
+  `ticket_action` `none`. A stop with no category is never billable.
+- **Billable split**: `summary.hourly_on_site_minutes`, `project_on_site_minutes`, `no_category_on_site_minutes`;
+  the PDF shows "Billed hourly" and "Project time" instead of one Billable line.
+- **Same job twice in a day** (`report._same_job`): a later stop with the same QuickBooks estimate (or same business and
+  category, unless you said "new job") gets `same_job_as_stop` and the first stop's ticket; when the first says create,
+  it says continue. Format 2: `job.same_job_as_stop_uid`.
+- **Site survey**: eighth work category, billing "" (the office decides per job). Calendar category "Site survey" fills it.
+- **Bought here types**: each line has Part / Consumable / Tool (`PATCH /api/purchases/<id> {type}`,
+  `parts.set_purchase_type`). Part/Consumable is the catalog item's `kind`. Tool: the line leaves truck stock
+  (`purchases.as_tool`) and becomes one Truck → Tools entry per item (`tools.purchase_id`; vendor, date, price paid each,
+  the stop's receipt when it has exactly one); back to Part/Consumable deletes those entries and returns the stock. A
+  tool line's quantity can't change. The new-item form also offers Tool. Report: `bought_here[].type`.
+- **Bought for** (`stops.bought_for`, `POST /api/stops/<id>/bought-for`): one optional line on a vendor stop ("Systems
+  Source est 1011, stock"); the report passes it as text. Parts are never split per job (the user's choice).
+- **Positions**: `service.stop_pos`: a stop with no GPS during its own times (added by hand, or times moved into a
+  phone silence) uses its saved place's position for distances, the map and the report (`position_from_place`).
+  A drive whose GPS distance is under 90% of the straight line (points missing) uses the straight line x1.25, and
+  mileage uses the road route there.
+- **PDF**: money with $; unnamed stops read "Traffic (09:12)" / "Short break (09:02)" (`service.unnamed`); Records to
+  update is one short row per stop (Stop, Business, Time, Category, Ticket / est., Work performed, Parts; the address
+  is in the stop block); Follow-ups have their own Date column in a range; Bought here has a Type column and a wider
+  Part #; a drive whose counted time starts part-way says "(work time counted from 09:15)".
+- **Follow-ups**: the text fields ask the iPhone keyboard to check spelling, and ✨ (with AI on) fixes one follow-up.

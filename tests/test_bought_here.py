@@ -49,7 +49,7 @@ def test_bought_adds_stock_and_shows_in_report(sample):
 
     rep = c.get(f"/api/export.json?from={D}").json
     st = next(x for x in rep["days"][0]["stops"] if x["business_name"] == s["business_name"])
-    assert {"name": "Test Jack", "part_number": "", "quantity": 10, "unit": "ea", "paid": 25.0} in st["bought_here"]
+    assert {"name": "Test Jack", "part_number": "", "quantity": 10, "unit": "ea", "paid": 25.0, "type": "part"} in st["bought_here"]
     assert all(p["name"] != "Test Jack" for p in st["parts_used"])            # never billed at the vendor
     assert rep["days"][0]["summary"]["bought_total"] >= 25.0
     rec = next(x for x in rep["records_to_update"] if x["business_name"] == s["business_name"])
@@ -129,3 +129,36 @@ def test_delete_part_for_good(sample):
     c.post(f"/api/stops/{job['id']}/parts", json={"part_id": used, "qty": 1})
     r = c.delete(f"/api/parts/{used}")
     assert r.status_code == 400 and "Remove from catalog" in r.json["error"]
+
+
+def test_a_bought_line_can_be_a_tool_or_a_consumable(sample, tmp_path):
+    c = sample
+    pid = new_part(c, name="Nut driver")
+    s = vendor_stop(c)
+    c.post(f"/api/stops/{s['id']}/bought", json={"part_id": pid, "qty": 2, "paid": "13.00"})
+    b = mine(vendor_stop(c), pid)
+    assert b["type"] == "part" and part(c, pid)["on_hand"] == 7
+    assert c.patch(f"/api/purchases/{b['id']}", json={"type": "tool"}).status_code == 200
+    assert part(c, pid)["on_hand"] == 5                                     # tools leave truck stock
+    tools = [t for t in c.get("/api/tools").json["tools"] if t["name"] == "Nut driver"]
+    assert len(tools) == 2 and all(t["price"] == 6.5 and t["vendor"] == s["business_name"] for t in tools)
+    assert mine(vendor_stop(c), pid)["type"] == "tool"
+    assert c.patch(f"/api/purchases/{b['id']}", json={"qty": 3}).status_code == 400   # change it back to Part first
+    rep = c.get(f"/api/export.json?from={D}").json
+    st = next(x for x in rep["days"][0]["stops"] if x["business_name"] == s["business_name"])
+    assert next(x for x in st["bought_here"] if x["name"] == "Nut driver")["type"] == "tool"
+    # back to a consumable: the tools go, the stock comes back, the catalog item is a consumable now
+    assert c.patch(f"/api/purchases/{b['id']}", json={"type": "consumable"}).status_code == 200
+    assert part(c, pid)["on_hand"] == 7 and part(c, pid)["kind"] == "consumable"
+    assert not [t for t in c.get("/api/tools").json["tools"] if t["name"] == "Nut driver"]
+    assert c.patch(f"/api/purchases/{b['id']}", json={"type": "spaceship"}).status_code == 400
+
+
+def test_bought_for_goes_to_the_report(sample):
+    c = sample
+    s = vendor_stop(c)
+    assert c.post(f"/api/stops/{s['id']}/bought-for", json={"bought_for": "  Systems Source est 1011,  stock "}).status_code == 200
+    assert vendor_stop(c)["bought_for"] == "Systems Source est 1011, stock"
+    rep = c.get(f"/api/export.json?from={D}").json
+    st = next(x for x in rep["days"][0]["stops"] if x["business_name"] == s["business_name"])
+    assert st["bought_for"] == "Systems Source est 1011, stock"

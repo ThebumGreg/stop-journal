@@ -429,6 +429,8 @@ def patch_purchase(conn, puid, f):
     upd = {}
     if "qty" in f:
         upd["qty"] = _qty(f["qty"])
+        if r["as_tool"] and upd["qty"] != r["qty"]:
+            raise EditError("This line is a tool: set it back to Part to change the quantity, then make it a tool again.")
     if "paid" in f:
         upd["total"] = _num(f["paid"], "Paid", 0)
     if upd:
@@ -439,10 +441,74 @@ def patch_purchase(conn, puid, f):
     return r["stop_id"]
 
 
-def remove_purchase(conn, puid):
-    """Take a purchase back out: its quantity leaves truck stock again. Returns its stop_id."""
+BOUGHT_TYPES = ("part", "consumable", "tool")
+
+
+def set_purchase_type(conn, data_dir, puid, t, receipt=None):
+    """Bought here: a line is a part (billable when used on a job), a consumable (used up, not billed) or a tool.
+    Part / consumable is the catalog item's type. A tool leaves truck stock and becomes Truck → Tools entries (one
+    per item bought, with the vendor, date, price paid each and the stop's receipt); back to part / consumable deletes
+    those entries and returns the stock. receipt: JPEG bytes of the stop's receipt, or None. Returns its stop_id."""
+    import os
+    import time
+    from datetime import datetime, timezone
+    from . import photos
+    if t not in BOUGHT_TYPES:
+        raise EditError("Choose Part, Consumable or Tool.")
     r = _purchase(conn, puid)
-    move(conn, get_part(conn, r["part_id"]), -r["qty"], "bought", note="purchase removed")
+    p = get_part(conn, r["part_id"])
+    if t == "tool" and not r["as_tool"]:
+        n = int(round(r["qty"]))
+        if n < 1 or abs(n - r["qty"]) > 1e-6:
+            raise EditError("A tool is counted in whole items: set the quantity to 1 or more first.")
+        if n > 20:
+            raise EditError("That is a lot of tools for one line (20 at most): check the quantity.")
+        move(conn, p, -r["qty"], "bought", note="bought as a tool (Truck → Tools)")
+        each = round(r["total"] / n, 2) if r["total"] is not None else None
+        day = datetime.fromtimestamp(r["ts"], timezone.utc).astimezone().date().isoformat()
+        for _ in range(n):
+            cur = conn.execute("INSERT INTO tools(name, purchased, price, vendor, location, notes, created, purchase_id) "
+                               "VALUES (?,?,?,?,'truck',?,?,?)",
+                               (p["name"][:120], day, each, r["vendor"] or "",
+                                f"Bought at {r['vendor'] or 'a vendor'} (Bought here on a stop)", int(time.time()), puid))
+            if receipt:
+                fid = conn.execute("INSERT INTO tool_files(tool_id, kind, path, created) VALUES (?, 'receipt', '', ?)",
+                                   (cur.lastrowid, int(time.time()))).lastrowid
+                rel = os.path.join("photos", "tools", f"{cur.lastrowid}-{fid}-receipt.jpg")
+                photos._write(data_dir, rel, receipt)
+                conn.execute("UPDATE tool_files SET path=? WHERE id=?", (rel, fid))
+        conn.execute("UPDATE purchases SET as_tool=1 WHERE id=?", (puid,))
+        return r["stop_id"]
+    if t != "tool":
+        if r["as_tool"]:
+            _drop_tools(conn, data_dir, puid)
+            move(conn, p, r["qty"], "bought", note="no longer a tool: back in stock")
+            conn.execute("UPDATE purchases SET as_tool=0 WHERE id=?", (puid,))
+        if p["kind"] != t:
+            conn.execute("UPDATE parts SET kind=? WHERE id=?", (t, p["id"]))
+    return r["stop_id"]
+
+
+def _drop_tools(conn, data_dir, puid):
+    import os
+    for x in conn.execute("SELECT f.path FROM tool_files f JOIN tools t ON t.id=f.tool_id WHERE t.purchase_id=?",
+                          (puid,)).fetchall():
+        try:
+            os.remove(os.path.join(data_dir, x["path"]))
+        except OSError:
+            pass
+    conn.execute("DELETE FROM tool_files WHERE tool_id IN (SELECT id FROM tools WHERE purchase_id=?)", (puid,))
+    conn.execute("DELETE FROM tools WHERE purchase_id=?", (puid,))
+
+
+def remove_purchase(conn, puid, data_dir=None):
+    """Take a purchase back out: its quantity leaves truck stock again (a tool line: its tools are deleted).
+    Returns its stop_id."""
+    r = _purchase(conn, puid)
+    if r["as_tool"]:
+        _drop_tools(conn, data_dir or "", puid)
+    else:
+        move(conn, get_part(conn, r["part_id"]), -r["qty"], "bought", note="purchase removed")
     conn.execute("DELETE FROM purchases WHERE id=?", (puid,))
     _refresh_last_cost(conn, r["part_id"])
     return r["stop_id"]
@@ -459,6 +525,7 @@ def bought_for_day(conn, date):
             "id": r["id"], "uid": r["uid"] or "", "qbo_item": r["qbo_item"] or "",
             "part_id": r["part_id"], "name": r["name"], "sku": r["sku"] or "", "unit": r["unit"] or "ea",
             "kind": r["kind"] or "part", "qty": r["qty"], "paid": r["total"],
+            "type": "tool" if r["as_tool"] else ("consumable" if r["kind"] == "consumable" else "part"),
             "each": round(r["total"] / r["qty"], 4) if r["total"] is not None and r["qty"] else None,
             "pack_size": r["pack_size"], "pack_unit": r["pack_unit"] or "", "note": r["note"] or ""})
     return out

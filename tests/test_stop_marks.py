@@ -124,3 +124,33 @@ def test_no_new_stops_after_end_day(tmp_path):
     assert c.post(f"/api/day/{D}/stops", json={"arrive": "09:00", "depart": "09:05"}).status_code in (200, 400)
     c.post(f"/api/day/{D}/mark", json={"which": "end", "clear": True})
     assert c.post(f"/api/day/{D}/sync").json["added"] == 1                 # clearing End lets it back in
+
+
+def _start_day(tmp_path):
+    d = sample.Day(D)
+    t = d.dwell(*HOME, d.at(8), 30)                    # breakfast / home 08:00-08:30
+    t = d.drive(HOME, JOB, t, 20)
+    d.dwell(*JOB, t, 120)
+    return create_app(replace(CFG, data_dir=str(tmp_path)),
+                      client=sample.ListRecorder(d.points())).test_client()
+
+
+def test_start_day_at_a_personal_stop_starts_when_you_left_and_the_drive_counts(tmp_path):
+    c = _start_day(tmp_path)
+    first = day(c)["stops"][0]
+    assert c.patch(f"/api/stops/{first['id']}", json={"status": "Personal"}).status_code == 200
+    assert c.post(f"/api/stops/{first['id']}/mark", json={"which": "start"}).status_code == 200
+    d = day(c)
+    assert d["marks"]["start_ts"] == first["depart_ts"]
+    assert d["drives"][0]["counts"] is True
+
+
+def test_start_day_at_a_short_break_makes_it_personal(tmp_path):
+    c = _start_day(tmp_path)
+    first = day(c)["stops"][0]
+    assert c.patch(f"/api/stops/{first['id']}", json={"stop_type": "break"}).status_code == 200
+    assert c.post(f"/api/stops/{first['id']}/mark", json={"which": "start"}).status_code == 200
+    d = day(c)
+    assert d["marks"]["start_ts"] == first["depart_ts"]
+    assert d["stops"][0]["status"] == "Personal" and d["drives"][0]["counts"] is True
+    assert d["undo"]

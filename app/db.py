@@ -370,6 +370,10 @@ MIGRATIONS = [
     # the ids sent in each format 2 message: the next revision lists what was removed since
     ("email_log", "sent_uids", "TEXT"),
     ("invoice_requests", "sent_uids", "TEXT"),
+    # Bought here: a line can be a tool (it leaves stock and becomes Truck → Tools entries), and what it was bought for
+    ("purchases", "as_tool", "INTEGER DEFAULT 0"),
+    ("tools", "purchase_id", "INTEGER"),
+    ("stops", "bought_for", "TEXT"),
 ]
 
 # Tables whose rows carry a stable uid (filled by a trigger on insert; Undo re-inserts rows WITH their uid).

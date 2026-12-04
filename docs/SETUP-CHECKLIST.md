@@ -195,3 +195,20 @@ Needs section 10 done (the https address) and iOS 16.4 or later.
       “Forgot password?” sends a link only from a home network address).
 - [ ] Cloudflare: leave **Rocket Loader** off (JobHub's pages only run their own scripts). **Tell Claude** if a page
       stops reacting to buttons.
+
+## 14. Day and report review fixes (built 2026-12-04)
+- [ ] Update the server (section 1), reload the browser and reopen the phone app.
+- [ ] Phone: OwnTracks in **Move** mode is still best. In Significant mode a stop now appears anyway once you have been
+      there 10 minutes ("Here now"), even when the phone sends nothing more.
+- [ ] Day page: the stop where the day started shows **▶ Start day**, the one where it ended **■ End day** (no separate
+      End Day row). The top shows **✓ Day complete** or **Not complete: …**; tapping it opens the next unfinished stop.
+- [ ] Nov 25 and Nov 30: on the home / breakfast stop, More → **Start day here** again. The day should start when you
+      LEFT it and the drive from there should count.
+- [ ] Nov 24: the ComDirect stop should now say Internal operations and no ticket needed; Billable shows as
+      "Billed hourly" and "Project time".
+- [ ] A vendor stop: each Bought here line has **Part / Consumable / Tool**. Make one a Tool: it shows in Truck → Tools
+      with the price and receipt, and leaves truck stock. Fill in **Bought for** on Dec 1's Home Depot stop.
+- [ ] Dec 1: correct the Home Depot stop's place if it was a different store (the GPS was a different spot).
+- [ ] Category list has **Site survey**.
+- [ ] Regenerate the six reports and check: $ on money, readable Records to update table, no "Stop at 09:12" names,
+      office/vendor stops "None needed (internal)", Dec 2 stop 4 "same job as stop 1". **Tell Claude** what still looks off.

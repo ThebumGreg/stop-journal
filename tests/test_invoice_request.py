@@ -113,8 +113,13 @@ def test_still_on_site_bills_through_now(tmp_path, monkeypatch):
     req, warn, _ = invoice_request.build(conn, cfg, s["id"], now)
     assert req["labor"]["still_on_site"] is True
     full = req["labor"]["time_on_site_minutes"]
-    later = s["depart_ts"] + 40 * 60                    # no point for 40 min: not "here now", so through the departure
+    # the phone quiet for 40 min still counts as here (OwnTracks sends nothing while parked); once you tap Leaving now
+    # (a departure you set) the labor ends there
+    later = s["depart_ts"] + 40 * 60
     monkeypatch.setattr(svc.time, "time", lambda: later)
+    assert invoice_request.build(conn, cfg, s["id"], later)[0]["labor"]["still_on_site"] is True
+    conn.execute("UPDATE stops SET depart_set=1 WHERE id=?", (s["id"],))
+    conn.commit()
     req2, _, _ = invoice_request.build(conn, cfg, s["id"], later)
     assert req2["labor"]["still_on_site"] is False and full == req2["labor"]["time_on_site_minutes"] + 5
     assert any("company ID" in w for w in warn)

@@ -1,8 +1,8 @@
 {
   "schema_version": "2",
   "type": "invoice_request",
-  "message_id": "8d291bb7-5aa5-4320-9f52-a1cfbc8673e0",
-  "subject_key": "e74959f5-da83-4314-8401-904a18c88a72",
+  "message_id": "9e085ac4-2dce-43da-88d4-a10362cf2aab",
+  "subject_key": "094a213a-3e14-4b99-9027-5ab61fec286f",
   "revision": 1,
   "supersedes": null,
   "sent_at": "2026-11-18T10:22:00-08:00",
@@ -17,7 +17,7 @@
   },
   "omitted": [],
   "stop": {
-    "stop_uid": "e74959f5-da83-4314-8401-904a18c88a72",
+    "stop_uid": "094a213a-3e14-4b99-9027-5ab61fec286f",
     "date": "2026-11-18",
     "place_type": "client",
     "calendar_event_uid": "",
@@ -43,7 +43,8 @@
       "hubspot_ticket_id": "24681357913",
       "ticket_action": "use",
       "qbo_estimate_number": "",
-      "tech_typed_reference": ""
+      "tech_typed_reference": "",
+      "same_job_as_stop_uid": ""
     },
     "arrival": "2026-11-18T08:00:00-08:00",
     "departure": "2026-11-18T10:22:00-08:00",
@@ -63,7 +64,7 @@
     "work_performed": "Ran two Cat 6 drops from the network rack to the front desk.\nTerminated both ends with keystone jacks and tested: both pass.\nRelabeled the patch panel ports 12 and 13.",
     "lines": [
       {
-        "line_uid": "10ac14f8-768c-4120-9415-d6df142c3d11",
+        "line_uid": "54bcaa29-d7ff-438f-bd8d-c901347165d0",
         "kind": "part",
         "name": "Cat 6 cable",
         "sku": "C6-1000-BLU",
@@ -79,7 +80,7 @@
         "notes": ""
       },
       {
-        "line_uid": "9cc3bace-08c6-4e61-8abf-144a9f566296",
+        "line_uid": "e91a1914-3eea-4c90-99d0-0488176eb601",
         "kind": "part",
         "name": "Keystone jack Cat 6 - white",
         "sku": "IC1078F6WH",
@@ -95,7 +96,7 @@
         "notes": ""
       },
       {
-        "line_uid": "e903a7ad-4d7d-4967-8221-0c6db15471fc",
+        "line_uid": "b05e8430-faab-471f-a70d-109ac09b072b",
         "kind": "consumable",
         "name": "Zip ties 8 in",
         "sku": "",
@@ -111,7 +112,7 @@
         "notes": ""
       },
       {
-        "line_uid": "2b6c6edb-de94-4602-af92-d7537505f1ce",
+        "line_uid": "c1e901e1-a2e9-4d08-a2a9-fe116e02eebe",
         "kind": "expense",
         "name": "Parking",
         "sku": "",
@@ -123,14 +124,14 @@
         "amount": "12.00",
         "unit_cost": "12.00",
         "billable": true,
-        "receipt_photo_uid": "bb1f18dd-63af-4247-9970-280079d49a88",
+        "receipt_photo_uid": "dbb8a15b-4216-4251-bafe-7c46af788bf0",
         "notes": ""
       }
     ],
     "follow_ups": [],
     "photo_uids": [
-      "bb1f18dd-63af-4247-9970-280079d49a88",
-      "012d4541-2990-4539-8861-738fc0a5a8c0"
+      "dbb8a15b-4216-4251-bafe-7c46af788bf0",
+      "1945ecb0-4651-4a9a-b04b-fd21b1b2ca3e"
     ],
     "invoice_request": null
   },
@@ -139,22 +140,22 @@
   "invoice_to_email": "billing@dental.example",
   "photos": [
     {
-      "photo_uid": "bb1f18dd-63af-4247-9970-280079d49a88",
-      "stop_uid": "e74959f5-da83-4314-8401-904a18c88a72",
+      "photo_uid": "dbb8a15b-4216-4251-bafe-7c46af788bf0",
+      "stop_uid": "094a213a-3e14-4b99-9027-5ab61fec286f",
       "kind": "receipt",
       "label": "Receipt: Stop 1, Sample Dental Office, 08:00. Parking receipt",
       "caption": "Parking receipt",
-      "attachment": "photo-bb1f18dd-63af-4247-9970-280079d49a88.jpg",
+      "attachment": "photo-dbb8a15b-4216-4251-bafe-7c46af788bf0.jpg",
       "attached": true,
       "taken_at": "2026-11-18T08:03:41-08:00"
     },
     {
-      "photo_uid": "012d4541-2990-4539-8861-738fc0a5a8c0",
-      "stop_uid": "e74959f5-da83-4314-8401-904a18c88a72",
+      "photo_uid": "1945ecb0-4651-4a9a-b04b-fd21b1b2ca3e",
+      "stop_uid": "094a213a-3e14-4b99-9027-5ab61fec286f",
       "kind": "photo",
       "label": "Photo: Stop 1, Sample Dental Office, 08:00. Patch panel after relabel",
       "caption": "Patch panel after relabel",
-      "attachment": "photo-012d4541-2990-4539-8861-738fc0a5a8c0.jpg",
+      "attachment": "photo-1945ecb0-4651-4a9a-b04b-fd21b1b2ca3e.jpg",
       "attached": false,
       "taken_at": "2026-11-18T10:12:05-08:00"
     }
