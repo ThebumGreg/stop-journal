@@ -174,3 +174,24 @@ def test_a_short_pause_is_not_called_a_hole(tmp_path, jlog):
     with caplog.at_level("INFO", logger="jobhub"):
         c.post(f"/api/day/{D}/auto-sync")
     assert not any("no points from the phone" in r.getMessage() for r in caplog.records)
+
+
+def test_a_hole_later_in_the_trip_keeps_the_departure(tmp_path):
+    """Nov 25: points show you driving off at 11:18; the phone died at 11:48 and the arrival was 12:06. The drive starts
+    when you left (not 11:26 from distance / 25 mph); only a silence that begins when you left moves the start."""
+    far = (A[0] + 0.18, A[1])                                          # about 20 km away
+    near = (A[0] + 0.171, A[1])                                        # 95 % of the way: where the phone died
+    d = sample.Day(D)
+    end = d.dwell(*A, d.at(8), 54)
+    d.drive(A, near, end, 30)
+    d.dwell(*far, end + 48 * 60, 60)
+    c = create_app(replace(CFG, data_dir=str(tmp_path)), client=sample.ListRecorder(d.points())).test_client()
+    day = c.get(f"/api/day/{D}").json
+    a, b = day["stops"][0], day["stops"][1]
+    dr = day["drives"][0]
+    assert dr["depart"] == a["depart"] and dr["arrive"] == b["arrive"]
+    assert dr["minutes"] >= 47 and dr["estimated"] is False
+    assert dr["gap"] and dr["gap"]["minutes"] >= 15                   # the hole is still shown under the drive
+    # the original case still moves the start: the phone went silent when you left
+    c2 = day_with_gap(tmp_path / "b")
+    assert c2.get(f"/api/day/{D}").json["drives"][0]["estimated"] is True

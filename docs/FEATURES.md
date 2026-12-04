@@ -292,7 +292,11 @@ then hand-edited times (which froze the stop). The export also said "from Client
 stop departed 12:21, and listed billable parts with no cost.
 - **Data gaps** (`service.data_gap`, `_gap_estimate`): a drive whose points have a hole longer than STOP_MAX_GAP_MIN counts as
   distance / ~25 mph (min 5 min) ending when the next point arrived, not the whole silence. Not applied when you typed the previous
-  stop's departure or the next stop's arrival, or edited the drive (`_times_typed`). Drive payload `gap {from,to,minutes}` and
+  stop's departure or the next stop's arrival, or edited the drive (`_times_typed`). Only a silence that begins when you
+  left moves the start: when points show you driving off and the phone went quiet later in the trip (Nov 25: left 11:18,
+  phone died 11:48, arrival 12:06), the departure is kept and the drive is not `estimated` (`_hole_after_leaving`, added
+  2026-12-04); the hole is still shown. The estimate uses the same distance as the mileage (straight line x1.25 when the
+  GPS covered too little). Drive payload `gap {from,to,minutes}` and
   `estimated`; the day view shows "No location data 8:54 – 9:55" under the drive; report drive has `estimated` and
   `no_location_data`; PDF says "(estimated: no location data)"; the recap row is labelled too.
 - **Still on site**: `stops.arrive_set` / `depart_set` pin only the side you edited (`times_edited` still pins both, for split/merge/

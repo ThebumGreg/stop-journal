@@ -229,3 +229,8 @@ Needs section 10 done (the https address) and iOS 16.4 or later.
       no "How to read" page.
 - [ ] Nov 25 and Nov 30 recap: one drive "Home to Faithful Companion" / "Home to WoodSpring" with no Traffic row.
 - [ ] Dec 1 Home Depot: the MKE lines show "bought: consumable" (format 2) / Type Consumable (format 1).
+
+## 17. Nov 25 drive keeps the time you left (built 2026-12-04)
+- [ ] Update the server (section 1) and reload.
+- [ ] Nov 25: the drive from Faithful Companion to ComDirect starts at 11:18 (when you left), not 11:26, and is not
+      marked estimated. "No location data 11:48 to 12:06" still shows under it.

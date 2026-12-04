@@ -193,13 +193,24 @@ def _times_typed(a, b):
     return bool(a["times_edited"] or a["depart_set"] or b["times_edited"] or b["arrive_set"])
 
 
+def _hole_after_leaving(conn, cfg, date, dep, gap):
+    """True when the phone recorded you driving off and went silent later in the trip (Nov 25: left 11:18, points
+    to 11:48, the phone died, arrival typed 12:06). The departure is then real and is kept; only a silence that
+    begins when you left moves the start of the drive."""
+    if gap[0] <= dep:
+        return False
+    first = next((p["tst"] for p in kept_points(conn, cfg, date, dep, gap[0]) if p["tst"] > dep), None)
+    return first is not None and first - dep <= cfg.stop_max_gap_min * 60
+
+
 def _gap_estimate(conn, cfg, date, a, b, dep, arr, dist):
     """A drive that crosses a hole in the data (phone off or frozen) is not an hour long just because the phone was
     silent. Unless you typed one of the times yourself, assume the trip took distance / ~25 mph (min 5 min) and ended
     when the next point arrived. Returns the departure to use."""
     if _times_typed(a, b):
         return dep
-    if not data_gap(conn, cfg, date, dep, arr):
+    gap = data_gap(conn, cfg, date, dep, arr)
+    if not gap or _hole_after_leaving(conn, cfg, date, dep, gap):
         return dep
     if not dist and a["lat"] is not None and b["lat"] is not None:
         dist = haversine_m(a["lat"], a["lon"], b["lat"], b["lon"]) * CROW_FLIES_FACTOR
@@ -223,12 +234,12 @@ def rebuild_drives(conn, cfg, date):
         else:
             dep, arr = a["depart_utc"], max(b["arrive_utc"], a["depart_utc"])
         dist = _dist(conn, cfg, date, dep, arr)
-        if not (d and d["edited"]):
-            dep = _gap_estimate(conn, cfg, date, a, b, dep, arr, dist)
         line = _straight_m(conn, cfg, date, a, b)
         if line is not None and dist < line * SHORT_GPS_FACTOR:
             # no points, or fewer than a straight line needs (the phone missed part of the trip): estimate
             dist = line * CROW_FLIES_FACTOR
+        if not (d and d["edited"]):
+            dep = _gap_estimate(conn, cfg, date, a, b, dep, arr, dist)     # same distance as the mileage
         if d:
             conn.execute("UPDATE drives SET seq=?, depart_utc=?, arrive_utc=?, "
                          "distance_m=? WHERE id=?", (seq, dep, arr, dist, d["id"]))
@@ -1547,7 +1558,8 @@ def day_payload(conn, cfg, date, include_path=False):
         gap = (data_gap(conn, cfg, date, a["depart_utc"], b["arrive_utc"]) or quiet_gap(conn, cfg, date, a, b)) if a and b else None
         d["gap"] = {"from": fmt_time(cfg, gap[0]), "to": fmt_time(cfg, gap[1]),
                     "minutes": round((gap[1] - gap[0]) / 60)} if gap else None
-        d["estimated"] = bool(gap and not d["edited"] and not _times_typed(a, b))
+        d["estimated"] = bool(gap and not d["edited"] and not _times_typed(a, b)
+                              and not _hole_after_leaving(conn, cfg, date, a["depart_utc"], gap))
     marks = day_marks(conn, cfg, date)
     ok = drive_counts(stops, drives, marks)
     for d in drives:
