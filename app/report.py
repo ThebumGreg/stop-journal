@@ -144,6 +144,8 @@ def _timesheet(stops, drives, lunch_paid=True):
         st = s["status"]
         if st == "Confirmed":
             add(s["arrive_ts"], s["arrive"], s["depart"], "on_site", name(s), s["depart_ts"] - s["arrive_ts"], True)
+        elif st == "Traffic" and _pure_traffic(s):
+            continue                    # a slow-down is part of the drive it sits in (joined below)
         elif st == "Traffic":
             text = (f"Fuel stop{' (' + s['business_name'] + ')' if s['business_name'] else ''}, counted as drive time"
                     if s.get("stop_type") == "gas" else "Short break (paid, counted as drive time)"
@@ -174,13 +176,35 @@ def _timesheet(stops, drives, lunch_paid=True):
                 lunch = g["status"] == "Lunch"
                 add(g["arrive_ts"], g["arrive"], g["depart"], "lunch" if lunch else "break",
                     LUNCH if lunch else BREAK, g["depart_ts"] - g["arrive_ts"], lunch and lunch_paid)
+    # drives, with a traffic slow-down joined into one drive: Home -> Traffic -> Job is "Drive: Home to Job" from
+    # leaving home to arriving at the job (the user's ask, 2026-12-04: traffic is drive time, not its own row)
+    start = None                     # the drive a traffic chain began with
     for d in drives:
-        if d["counts"]:
-            frm, to = by_id[d["from_stop_id"]], by_id[d["to_stop_id"]]
-            add(d["depart_ts"], d["depart"], d["arrive"], "drive",
-                f"Drive: {name(frm)} to {name(to)}" + (" (estimated, no location data)" if d.get("estimated") else ""),
-                d["arrive_ts"] - d["depart_ts"], True)
+        if not d["counts"]:
+            continue
+        frm, to = by_id[d["from_stop_id"]], by_id[d["to_stop_id"]]
+        first = start or d
+        nxt = by_from.get(to["id"])
+        if _pure_traffic(to) and nxt and nxt["counts"]:
+            start = dict(first, estimated=first.get("estimated") or d.get("estimated"))
+            continue
+        start = None
+        est = first.get("estimated") or d.get("estimated")
+        add(first["depart_ts"], first["depart"], d["arrive"], "drive",
+            f"Drive: {name(by_id[first['from_stop_id']])} to {name(to)}" + (" (estimated, no location data)" if est else ""),
+            d["arrive_ts"] - first["depart_ts"], True)
     return [r for _, r in sorted(rows, key=lambda x: x[0])]
+
+
+def _pure_traffic(s):
+    """A Traffic stop that is a slow-down (not a fuel stop or a short break)."""
+    return s["status"] == "Traffic" and s.get("stop_type") not in ("gas", "break")
+
+
+def _in_work_day(sheet, marks):
+    """Only what happened between Start day and End day (the user's ask, 2026-12-04)."""
+    a, b = marks.get("start_ts"), marks.get("end_ts")
+    return [r for r in sheet if not ((a and r["_end"] <= a) or (b and r["_start"] >= b))]
 
 
 def _public(obj):
@@ -368,7 +392,7 @@ def build_day(payload, cfg, keep_src=False):
         drive_min += final["minutes"]
         miles += final["miles_approx"]
     lunch_paid = getattr(cfg, "lunch_paid", "on") != "off"
-    sheet = _timesheet(stops, drives, lunch_paid)
+    sheet = _in_work_day(_timesheet(stops, drives, lunch_paid), payload.get("marks") or {})
     lunch_min = sum(r["minutes"] for r in sheet if r["type"] == "lunch")
     break_min = sum(r["minutes"] for r in sheet if r["type"] == "break")
     mil = payload.get("mileage")
@@ -590,6 +614,10 @@ def apply_omit(report, omit):
     report["omitted"] = [{"key": k, "label": OMIT_SECTIONS[k]} for k in omit]
     for day in report["days"]:
         sm = day["summary"]
+        # what was not counted (personal stops, traffic, the End Day mark, drafts) stays out of an export (the user's
+        # ask, 2026-12-04); the keys stay, empty. export/check counts it from the report before this step.
+        day["excluded"] = []
+        sm["stops_excluded"] = 0
         for s in day["stops"]:
             if "costs" in omit:
                 for p in s["parts_used"] + s["consumables_used"]:

@@ -27,51 +27,6 @@ def _fonts():
         _registered = True
 
 
-INSTRUCTIONS = [
-    "This report lists the jobs worked on for the period above. Use it to update HubSpot.",
-    "Top section: the report date or period and the day's totals. All times are 24-hour local time ({tz}). Totals cover "
-    "only the confirmed stops listed below. On-site time is all time at the confirmed stops; Billable on-site time leaves "
-    "out stops whose category is non-billable (internal operations, administrative, outreach, training). Lunch is never billable; it "
-    "is paid to the technician unless the top section says Lunch (unpaid). Total paid time is on-site time plus drive "
-    "time, plus lunch when lunch is paid. End Day is when the "
-    "work day ended. If it ended at home, the drive home counts as work time; otherwise work time stopped there and the "
-    "drive home is not work time (its miles are still in the mileage).",
-    "Stop blocks: one per confirmed stop, in order. Work performed is the full text the technician wrote. Parts used "
-    "lists parts consumed at the stop. Non-billable materials (supplies such as tape or solvent) are listed separately "
-    "and are not for billing. Expenses (parking, tolls, purchases) are listed with their cost; Billable says whether "
-    "they are charged to the customer. Bought here (vendor stops) lists what was bought: parts and consumables go "
-    "to the truck's stock, a Tool is equipment the company now owns; none of it is billed at that stop, and Bought for "
-    "is the technician's note on which jobs it was for. A blank HubSpot company ID means it is not known yet: match the company by "
-    "business name and address.",
-    "Category is one of eight: Time & Material (billed hourly), Quoted project and White-label migration (hours "
-    "tracked against the project), Internal operations, Administrative, Customer outreach and Training "
-    "(non-billable), and Site survey (a walk-through before a quote: whether it is billed is decided per job). "
-    "Office and vendor stops with no category are Internal operations and need no HubSpot ticket. HubSpot ticket # is the service ticket number; QuickBooks estimate # is the estimate the job was "
-    "quoted on (quoted projects and migrations). Visit result says whether the job is complete, needs a return visit, or is waiting on parts or on the "
-    "customer. Hours by category adds up on-site time only. A dash means nothing was entered.",
-    "Follow-ups: what is still open, who owns it and when it is due. Create a task for each one.",
-    "Drive from previous stop: the mileage leg that ends at this stop, from Home, Client, Office or Vendor (the kind of "
-    "place the previous stop was; the first stop starts from Home). Minutes are "
-    "shown only when that drive counted as work time; \"estimated: no location data\" means the phone sent no location points for part of the trip, so the minutes are a distance-based estimate. If the user stopped for lunch between two jobs, the drives before "
-    "and after lunch are added together as one drive, and the miles are the direct distance between the two jobs. "
-    "If the user left a site for lunch or a personal break and came back to it, that is shown as one stop: Time on "
-    "site leaves out the lunch or break (listed as Lunch (non-billable) or Personal break (unpaid)), and the trip adds "
-    "no miles or drive time.",
-    "Records to update: one row per confirmed stop (in a range, a date row heads each day). This table is what to act on.",
-    "Receipts and photos: pictures the technician attached, each labelled with its stop number and business (or "
-    "fuel stop) and the file name it has in the zip export. The text in this report is the record; the pictures back it up.",
-    "Fuel: fill-ups at gas stations (the truck's fuel, not billed to a customer). The time at the pump counts as "
-    "drive time. Odometer is the reading the technician entered.",
-    "Mileage: always measured Home to Home through the work stops in order, so it is what a customer may be billed. "
-    "Personal stops and lunch are left out, so a detour to one is replaced by the direct road distance. Miles are "
-    "approximate (road distance), not odometer readings. The total is the last row.",
-    "Day recap (timesheet): the day in time order: on-site visits, drives that counted as work, traffic (a slow-down, "
-    "counted as drive time), lunch (paid) and personal breaks (unpaid, in brackets: the technician clocked out). Times "
-    "are hours and minutes. Home before and after the day is not listed. Entries marked Not confirmed were left out on "
-    "purpose; do not create records for them. This table is for time keeping, not for HubSpot records.",
-]
-
-
 def _end_day_rows(e):
     if not e:
         return []
@@ -432,10 +387,12 @@ def render(report, load_photo=None):
     story = [Paragraph("JobHub Daily Summary", st["title"]), Spacer(1, 6)]
     period = (f"{report['date_from']} to {report['date_to']}" if multi else
               datetime.fromisoformat(report["date_from"]).strftime("%A, %Y-%m-%d"))
-    head_rows = [("Period" if multi else "Date", period)]
+    head_rows = [("Period" if multi else "Date", period), ("Times", f"24-hour local time ({report['timezone']})")]
     tech = report.get("technician") or {}
     if tech.get("name") or tech.get("email"):
         head_rows.append(("Technician", " ".join(x for x in (tech.get("name"), f"({tech['email']})" if tech.get("email") else "") if x)))
+    if report.get("omitted"):
+        head_rows.append(("Left out on purpose", ", ".join(o["label"] for o in report["omitted"]) + " (not missing data)"))
 
     def summary_rows(day):
         sm = day["summary"]
@@ -490,6 +447,11 @@ def render(report, load_photo=None):
         for s in day["stops"]:
             blk = _stop_block(s, st)
             story.extend(blk)
+        # the day's fuel, mileage and timesheet close its own section (the user's ask, 2026-12-04)
+        story.extend(_fuel_table(day, st, False))
+        story.extend(_mileage_table(day, st))
+        if "timesheet" in day:
+            story.extend(_recap(day, st, False))
 
     story.append(Paragraph("Records to update", st["h1"]))
     # the address and the full details are in each stop block above: this table is one short row per stop
@@ -537,30 +499,7 @@ def render(report, load_photo=None):
         story.append(Paragraph("Follow-ups", st["h1"]))
         story.append(_p("None.", st["base"]))
 
-    for day in report["days"]:
-        story.extend(_fuel_table(day, st, multi))
-    for day in report["days"]:
-        if day in empty:
-            continue
-        story.extend(_mileage_table(day, st))
-        if "timesheet" in day:
-            story.extend(_recap(day, st, multi))
-
     story.extend(_photos(report, st, load_photo))
-    gone = {o["key"] for o in report.get("omitted") or []}
-    if not (load_photo and any(d.get("photos") for d in report["days"])):
-        gone.add("photos")
-    if not any(d.get("fuel") for d in report["days"]):
-        gone.add("fuel")
-    skip = tuple(h for k, h in (("follow_ups", "Follow-ups:"), ("mileage", "Mileage:"), ("recap", "Day recap"),
-                                ("fuel", "Fuel:"), ("photos", "Receipts and photos:")) if k in gone)   # no reading notes for a section that is not there
-    notes = [t.replace("{tz}", report["timezone"]) for t in INSTRUCTIONS if not (skip and t.startswith(skip))]
-    if report.get("omitted"):
-        notes.append("Left out of this export on purpose (not missing data): " +
-                     ", ".join(o["label"] for o in report["omitted"]) + ".")
-
-    story.append(KeepTogether([Paragraph("How to read this report", st["h1"])] +
-                              [_p(f"{i}. {t}", st["small"]) for i, t in enumerate(notes, 1)]))
     doc.build(story, onFirstPage=footer, onLaterPages=footer)
     return buf.getvalue()
 

@@ -29,7 +29,7 @@ def test_pdf_format_2_drawn_from_the_v2_json(sample):  # noqa: F811
         if s["customer"]["qbo_customer_id"]:
             assert s["customer"]["qbo_customer_id"] in text           # format 2 only
         for ln in s["lines"]:
-            assert ln["kind"] in text
+            assert (ln["kind"] if ln["kind"] != "stock" else "bought: " + ln["bought_type"]) in text
     assert "Records to update" not in text                            # format 1 only: not in the v2 JSON
     assert f"{day['totals']['miles']} mi" in text
     # the format 1 PDF still says format 1, and has its Records table
@@ -76,3 +76,20 @@ def test_range_skips_empty_days_and_zero_rows(tmp_path):
         assert "Day summary: Thursday" not in text and "Day summary: Friday" not in text
         assert "Day summary: Saturday, 2026-11-21" in text
         assert "Project time (on site)" not in text                    # 0 min: not shown
+
+
+def test_nothing_outside_the_work_day_and_no_not_counted_list(tmp_path):
+    """The user's ask (2026-12-04): no Not counted list, and nothing before Start day or after End day."""
+    from tests.test_export import D as D1, scenario
+    c = make(tmp_path)
+    scenario(c)                                      # a draft "Phone job" 13:30 to 14:00
+    full = c.get(f"/api/export.json?from={D1}").json["days"][0]
+    assert any(r["type"] == "unconfirmed" and r["in"] == "13:30" for r in full["timesheet"])
+    c.post(f"/api/day/{D1}/mark", json={"which": "end", "time": "12:00"})
+    for fmt in ("1", "2"):
+        day = c.get(f"/api/export.json?from={D1}&format={fmt}").json["days"][0]
+        assert day["excluded"] == []
+        sheet = day["timesheet"]
+        assert sheet and not any(r["type"] == "unconfirmed" for r in sheet)      # the 13:30 draft is after End day
+        text = text_of(c.get(f"/api/export.pdf?from={D1}&format={fmt}").data)
+        assert "Not counted as stops" not in text and "How to read this report" not in text

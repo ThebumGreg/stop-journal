@@ -130,7 +130,7 @@ def test_end_at_personal_stop_counts_the_drive_to_it_not_the_one_after(tmp_path)
     assert d["end_day"]["kind"] == "personal" and d["end_day"]["miles_to_home"]
     assert d["drives"][0]["counts"] and not d["drives"][1]["counts"]
     j = c.get(f"/api/export.json?from={D}").json["days"][0]
-    assert any(x["reason"] == "End Day" for x in j["excluded"])
+    assert j["excluded"] == [] and j["end_day"]["kind"] == "personal"
 
 
 def test_mileage_is_always_home_to_home(tmp_path):

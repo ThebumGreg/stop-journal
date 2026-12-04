@@ -38,7 +38,8 @@ def test_lunch_excluded_with_its_drives(tmp_path):
     on_site = sum(s["depart_ts"] - s["arrive_ts"] for s in d["stops"] if s["status"] == "Confirmed")
     assert d["totals"]["on_site_s"] == on_site
     r = c.get(f"/api/export.json?from={D}&to={D}").json["days"][0]
-    assert any(e["reason"] == "Lunch" for e in r["excluded"])
+    assert r["excluded"] == []                                        # not counted: left out of exports
+    assert any(x["type"] == "lunch" for x in r["timesheet"])
 
 
 def test_traffic_time_counts_as_drive_time(tmp_path):
@@ -57,7 +58,9 @@ def test_traffic_time_counts_as_drive_time(tmp_path):
     r = c.get(f"/api/export.json?from={D}&to={D}").json["days"][0]
     assert r["summary"]["traffic_minutes"] == mid["minutes"]
     assert r["summary"]["drive_minutes"] >= mid["minutes"]
-    assert any(e["reason"].startswith("Traffic") for e in r["excluded"])
+    assert r["excluded"] == [] and not any("Traffic" in x["description"] for x in r["timesheet"])
+    drv = [x for x in r["timesheet"] if x["type"] == "drive"]
+    assert len(drv) == 1 and drv[0]["minutes"] == r["summary"]["drive_minutes"]      # one drive, traffic inside it
     assert c.get(f"/api/export/check?from={D}&to={D}").json["not_confirmed"] == 0
 
 

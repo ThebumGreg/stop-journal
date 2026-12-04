@@ -969,3 +969,18 @@ Replaces Pushover over time. `app/webpush.py`, `app/notify.py`, `app/static/sw.j
 - **Range layout** (both formats): days with no stops are one line ("No stops: Thu Nov 26, Fri Nov 27."); zero
   "Billed hourly" / "Project time" lines are hidden; Records to update has a date heading row per day instead of a Date
   column; Part # and Ticket columns fit 12 digits.
+
+## Report round 3 (built 2026-12-04, the user's review of the format 2 PDF; the user approved changing format 2 content)
+- **Not counted is left out**: `excluded` is `[]` and `stops_excluded` 0 in every export, both formats (keys kept;
+  `report.apply_omit` and `message_v2.day`). `/api/export/check` still counts drafts and personal stops from the full
+  report before that step.
+- **Only the work day**: timesheet rows that end before Start day or begin after End day are dropped
+  (`report._in_work_day`), so a draft after End day is not in the JSON or the PDF.
+- **Traffic is drive time**: a pure Traffic stop (not a fuel stop or short break) has no timesheet row; the drive into
+  it and the drive out of it are one row, "Drive: Home to Acme", from leaving to arriving (`report._timesheet`). The
+  format 2 PDF no longer prints a Traffic line in the day totals (`traffic_minutes` stays in the JSON).
+- **Bought item type in format 2**: `stock` lines add `bought_type` (part / consumable / tool); the PDF shows
+  "bought: consumable".
+- **PDF layout**: each day's Fuel, Mileage and Day recap close that day's own section (after its stops); Records to
+  update and Follow-ups follow all days. "How to read this report" is gone; the time zone is one line at the top
+  ("Times: 24-hour local time"), and sections left out on purpose are a header line.

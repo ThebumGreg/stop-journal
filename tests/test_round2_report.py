@@ -79,5 +79,5 @@ def test_mileage_legs_carry_stop_uids_and_drive_field_names(sample):
 
 def test_end_day_shows_only_its_time(sample):
     d = sample.get(f"/api/export.json?from={D}").json["days"][0]
-    end = next(e for e in d["excluded"] if e["reason"] == "End Day")
-    assert end["departure"] == "" and end["arrival"]
+    assert d["excluded"] == [] and d["summary"]["stops_excluded"] == 0       # not counted: left out of exports
+    assert d["day_end"] and d["end_day"]["time"] == d["day_end"]

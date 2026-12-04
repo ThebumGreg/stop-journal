@@ -45,7 +45,6 @@ def test_gas_stop_counts_as_drive_time_and_reports_fuel(tmp_path):
     day = j["days"][0]
     assert day["fuel"][0]["station"] == "Corner Fuel" and day["summary"]["fuel_total"] == 51.25
     assert day["summary"]["traffic_minutes"] == g["minutes"]           # time at the pump is drive time
-    assert any(e["reason"].startswith("Fuel stop") for e in day["excluded"])
     assert any(r["description"].startswith("Fuel stop (Corner Fuel)") for r in day["timesheet"])
     assert all(s["business_name"] != "Corner Fuel" for s in day["stops"])   # not a job in Records to update
     text = pdf_text(c.get(f"/api/export.pdf?from={D}"))
@@ -175,5 +174,4 @@ def test_short_break_is_paid_drive_time(tmp_path):
     day = c.get(f"/api/export.json?from={D}").json["days"][0]
     assert day["summary"]["traffic_minutes"] == b["minutes"]                  # paid, as drive time
     assert any(r["description"].startswith("Short break (paid") for r in day["timesheet"])
-    assert any(e["reason"].startswith("Short break") for e in day["excluded"])
     assert "Short break (paid" in pdf_text(c.get(f"/api/export.pdf?from={D}"))

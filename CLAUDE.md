@@ -127,7 +127,10 @@ A. User status: deployed through the router fix; test invite works; Anthropic ke
    Testing next: calendar invites over a work day, Outlook appointments, the phone app, Bought here, running late, Send
    for invoice (checklist 7, 7b, 7c). User to do: parts clean-up, HubSpot company IDs CSV, QuickBooks parts import.
 
-B. Built 2026-12-04 (later): the PDF is drawn from the exported JSON, format 1 or 2 picked on the Reports page (formats
+B. Built 2026-12-04 (round 3, user approved changing format 2 content, keys kept): no Not counted list in exports,
+   timesheet only Start to End day, traffic joined into drives, format 2 `bought_type`, each day's fuel/mileage/recap
+   in its own section, no How to read. User to test: checklist 16.
+   Built 2026-12-04 (later): the PDF is drawn from the exported JSON, format 1 or 2 picked on the Reports page (formats
    unchanged); range reports skip days with no stops, a date row per day in Records, wider ticket and Part # columns.
    User to test: checklist 15. Open: Nov 25 drive estimated from 11:26 though he left at 11:18 (waiting on debug data).
    Built 2026-12-04 (the user's review of the day page and six reports): quiet-phone stops, Start day at an off-clock
