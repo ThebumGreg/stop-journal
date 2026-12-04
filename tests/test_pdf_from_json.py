@@ -93,3 +93,14 @@ def test_nothing_outside_the_work_day_and_no_not_counted_list(tmp_path):
         assert sheet and not any(r["type"] == "unconfirmed" for r in sheet)      # the 13:30 draft is after End day
         text = text_of(c.get(f"/api/export.pdf?from={D1}&format={fmt}").data)
         assert "Not counted as stops" not in text and "How to read this report" not in text
+
+
+def test_v2_summary_hides_zero_billable_time():
+    from app import pdf_v2
+    t = {"on_site_minutes": 60, "billable_on_site_minutes": 0, "lunch_minutes": 0, "lunch_paid": True,
+         "drive_minutes": 30, "paid_minutes": 90, "miles": 12.0, "stops_confirmed": 1}
+    labels = [r[0] for r in pdf_v2._summary({"totals": t, "day_start": "", "day_end": "", "end_day": None})]
+    assert "Billable on-site time" not in labels and "On-site time" in labels
+    t["billable_on_site_minutes"] = 45
+    assert "Billable on-site time" in [r[0] for r in pdf_v2._summary({"totals": t, "day_start": "", "day_end": "",
+                                                                       "end_day": None})]

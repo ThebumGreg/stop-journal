@@ -33,7 +33,7 @@ def date_range(start, end):
 
 
 def _minutes(a, b):
-    return round((b - a) / 60)
+    return service.clock_minutes(a, b)
 
 
 def _place_type(category):
@@ -137,7 +137,7 @@ def _timesheet(stops, drives, lunch_paid=True):
 
     def add(ts, inn, out, kind, text, secs, paid):
         rows.append((ts, {"in": inn, "out": out, "type": kind, "description": text,
-                          "minutes": round(secs / 60), "paid": paid, "_start": ts, "_end": ts + secs}))
+                          "minutes": service.clock_minutes(ts, ts + secs), "paid": paid, "_start": ts, "_end": ts + secs}))
 
     LUNCH, BREAK = "Lunch", "Clocked out (personal break)"
     for s in stops:
@@ -222,6 +222,8 @@ def build_day(payload, cfg, keep_src=False):
     tz = ZoneInfo(cfg.app_tz)
     stops, drives = payload["stops"], payload["drives"]
     status = {s["id"]: s["status"] for s in stops}
+    stop_by_id = {s["id"]: s for s in stops}
+    traffic_in_drives = set()          # slow-downs already inside a stop's drive minutes (not added again)
     from .settings import owner_emails
     owners = owner_emails(cfg)
     drive_into = {d["to_stop_id"]: d for d in drives}
@@ -232,13 +234,17 @@ def build_day(payload, cfg, keep_src=False):
     def chain_minutes(d):
         """Minutes of a counted drive plus every counted drive before it through Lunch and Traffic-status stops
         (gas, short break, traffic): a work stop's drive covers the whole trip from the previous work stop. The time
-        spent AT those stops is not included (traffic time is added separately; lunch is lunch)."""
+        spent AT lunch, a fuel stop or a short break is not included (they have their own rows); a traffic slow-down
+        is, as in the timesheet's joined drive (the user's report review, 2026-12-04)."""
         minutes, prev, seen = d["minutes"], d["from_stop_id"], set()
         while status.get(prev) in ("Lunch", "Traffic") and prev not in seen:
             seen.add(prev)
             d0 = drive_into.get(prev)
             if not d0 or not d0.get("counts"):
                 break
+            if _pure_traffic(stop_by_id[prev]):
+                minutes += stop_by_id[prev]["minutes"]
+                traffic_in_drives.add(prev)
             minutes += d0["minutes"]
             prev = d0["from_stop_id"]
         return minutes
@@ -328,7 +334,8 @@ def build_day(payload, cfg, keep_src=False):
                      "minutes_counted_from": chain_start(d) if counted else "",
                      "notes": d["notes"] if d else "", **_gap_fields(d, counted)}
         elif counted:
-            drive = {"minutes": chain_minutes(d), "miles_approx": d["miles_approx"], "miles_method": "gps",
+            drive = {"minutes": chain_minutes(d), "miles_approx": d["miles_approx"],
+                     "miles_method": "estimate" if d.get("distance_estimated") else "gps",
                      "from": "", "from_type": "",
                      "notes": d["notes"], **_gap_fields(d, counted)}
         used, consumed, spent = _split_parts(s["parts"])
@@ -384,13 +391,14 @@ def build_day(payload, cfg, keep_src=False):
     traffic = sum(s["minutes"] for s in stops if s["status"] == "Traffic")
     fuel_stop_min = sum(s["minutes"] for s in stops if s["status"] == "Traffic" and s.get("stop_type") == "gas")
     short_break_min = sum(s["minutes"] for s in stops if s["status"] == "Traffic" and s.get("stop_type") == "break")
-    drive_min += traffic
     final = None   # the drive into the Personal stop where the day ended (home), counted when the day ends there
     fd = drive_into.get(end_id) if end_id else None
     if fd and fd.get("counts") and status.get(fd["to_stop_id"]) == "Personal":
         final = {"minutes": chain_minutes(fd), "miles_approx": fd["miles_approx"]}
         drive_min += final["minutes"]
         miles += final["miles_approx"]
+    # traffic, fuel stops and short breaks are drive time; slow-downs already inside a drive are not added twice
+    drive_min += sum(s["minutes"] for s in stops if s["status"] == "Traffic" and s["id"] not in traffic_in_drives)
     lunch_paid = getattr(cfg, "lunch_paid", "on") != "off"
     sheet = _in_work_day(_timesheet(stops, drives, lunch_paid), payload.get("marks") or {})
     lunch_min = sum(r["minutes"] for r in sheet if r["type"] == "lunch")

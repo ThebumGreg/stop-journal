@@ -229,3 +229,12 @@ Needs section 10 done (the https address) and iOS 16.4 or later.
       no "How to read" page.
 - [ ] Nov 25 and Nov 30 recap: one drive "Home to Faithful Companion" / "Home to WoodSpring" with no Traffic row.
 - [ ] Dec 1 Home Depot: the MKE lines show "bought: consumable" (format 2) / Type Consumable (format 1).
+
+## 17. Nov 25 drive and report round 4 (built 2026-12-04)
+- [ ] Update the server (section 1) and reload.
+- [ ] Nov 25: the drive from Faithful Companion to ComDirect starts at 11:18 (when you left), not 11:26, and is not
+      marked estimated. "No location data 11:48 to 12:06" still shows under it.
+- [ ] Nov 25: the ComDirect drive's miles say estimate (not recorded). Faithful Companion's "Drive from previous stop"
+      is 33 min, the same as the recap row; Nov 30 WoodSpring 47.
+- [ ] Nov 24: the 08:56 to 09:00 drive shows 4 min and the 09:00 to 09:10 fuel stop 10 min.
+- [ ] Nov 25 format 2 PDF: no "Billable on-site time 0 min" line.

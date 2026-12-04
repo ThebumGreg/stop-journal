@@ -61,6 +61,8 @@ def test_traffic_time_counts_as_drive_time(tmp_path):
     assert r["excluded"] == [] and not any("Traffic" in x["description"] for x in r["timesheet"])
     drv = [x for x in r["timesheet"] if x["type"] == "drive"]
     assert len(drv) == 1 and drv[0]["minutes"] == r["summary"]["drive_minutes"]      # one drive, traffic inside it
+    # the stop's "Drive from previous stop" is that same joined drive, traffic included (report review 2026-12-04)
+    assert r["stops"][1]["drive_from_previous_stop"]["minutes"] == drv[0]["minutes"]
     assert c.get(f"/api/export/check?from={D}&to={D}").json["not_confirmed"] == 0
 
 

@@ -1,11 +1,11 @@
 {
   "schema_version": "2",
   "type": "daily_summary",
-  "message_id": "02ecf103-a0a6-4c49-964b-2d510f92ca23",
+  "message_id": "b35eecff-b898-4a8f-82fb-8abe1c0f722b",
   "subject_key": "2026-11-18",
   "revision": 2,
-  "supersedes": "6ca9f1a9-983c-4258-a2d7-013113e535e0",
-  "sent_at": "2026-12-04T15:09:20-08:00",
+  "supersedes": "a77a8d66-3248-4a47-8abd-b743ed4d8f5e",
+  "sent_at": "2026-12-04T15:40:36-08:00",
   "timezone": "America/Los_Angeles",
   "app": {
     "name": "JobHub",
@@ -62,7 +62,7 @@
       },
       "stops": [
         {
-          "stop_uid": "59597803-e4ea-4953-be4d-c1abb09b45d0",
+          "stop_uid": "878c456b-9ca6-44ca-a3fa-db05ad35f07e",
           "date": "2026-11-18",
           "place_type": "client",
           "calendar_event_uid": "",
@@ -109,7 +109,7 @@
           "work_performed": "Ran two Cat 6 drops from the network rack to the front desk.\nTerminated both ends with keystone jacks and tested: both pass.\nRelabeled the patch panel ports 12 and 13.",
           "lines": [
             {
-              "line_uid": "75791d95-bdb2-442b-8e28-59a680ab86e4",
+              "line_uid": "8b535ac7-4b4a-4ec8-82ac-e3275223a3b2",
               "kind": "part",
               "name": "Cat 6 cable",
               "sku": "C6-1000-BLU",
@@ -125,7 +125,7 @@
               "notes": ""
             },
             {
-              "line_uid": "4d1105ff-20ce-4958-8304-b32bb4a40efc",
+              "line_uid": "8b41702a-702a-45cb-8c88-f390495612fc",
               "kind": "part",
               "name": "Keystone jack Cat 6 - white",
               "sku": "IC1078F6WH",
@@ -141,7 +141,7 @@
               "notes": ""
             },
             {
-              "line_uid": "e71ab6f5-6cc2-47dc-a9dd-a63e79d7a93f",
+              "line_uid": "4ac0b889-6beb-46b1-a076-0fb232885868",
               "kind": "consumable",
               "name": "Zip ties 8 in",
               "sku": "",
@@ -157,7 +157,7 @@
               "notes": ""
             },
             {
-              "line_uid": "75985d48-8bf9-44f1-ba58-2bd45ee47848",
+              "line_uid": "00af3de5-c335-4b7c-a612-eff63f2a87a0",
               "kind": "expense",
               "name": "Parking",
               "sku": "",
@@ -169,17 +169,17 @@
               "amount": "12.00",
               "unit_cost": "12.00",
               "billable": true,
-              "receipt_photo_uid": "c417ed2d-4293-4bcc-a64f-d80a15d7aae4",
+              "receipt_photo_uid": "b4925dc6-341a-454c-8540-001baec69ae7",
               "notes": ""
             }
           ],
           "follow_ups": [],
           "photo_uids": [
-            "c417ed2d-4293-4bcc-a64f-d80a15d7aae4",
-            "8ea9008a-164a-4003-924e-374660af69d5"
+            "b4925dc6-341a-454c-8540-001baec69ae7",
+            "ba7af71e-a237-4bfb-a494-beb98c858e77"
           ],
           "invoice_request": {
-            "message_id": "b0295fa1-4e12-49c7-b4e6-78b2ed51bd66",
+            "message_id": "947f79ce-dce8-48f0-8b02-08df0b2ba488",
             "revision": 1,
             "sent_at": "2026-11-18T10:22:00-08:00",
             "billed_through": "2026-11-18T10:22:00-08:00",
@@ -187,7 +187,7 @@
           }
         },
         {
-          "stop_uid": "88d4d637-839b-411a-ba20-16a67cc6dd92",
+          "stop_uid": "5cbd783b-ec15-4cb9-b7a1-48d8edfdef96",
           "date": "2026-11-18",
           "place_type": "client",
           "calendar_event_uid": "AAMkSample123@1795543200",
@@ -223,7 +223,7 @@
           "drive_from_previous": {
             "from_type": "client",
             "from_name": "Sample Dental Office",
-            "from_stop_uid": "59597803-e4ea-4953-be4d-c1abb09b45d0",
+            "from_stop_uid": "878c456b-9ca6-44ca-a3fa-db05ad35f07e",
             "minutes": 67,
             "minutes_estimated": false,
             "miles": 8.0,
@@ -234,7 +234,7 @@
           "work_performed": "Mounted the new switch in the IT closet and patched 18 of 24 ports.\nSix ports wait on the customer's new patch cords.",
           "lines": [
             {
-              "line_uid": "1f0289fc-52b3-435e-81e2-d7dccf526f2c",
+              "line_uid": "fbc5b4e9-8fde-44a4-a1f5-b82a28b11f2f",
               "kind": "part",
               "name": "Cat 6 cable",
               "sku": "C6-1000-BLU",
@@ -252,16 +252,16 @@
           ],
           "follow_ups": [
             {
-              "follow_up_uid": "391b1862-6ba4-40ad-9fd3-3b300aa7ad86",
-              "stop_uid": "88d4d637-839b-411a-ba20-16a67cc6dd92",
+              "follow_up_uid": "2f811766-71f8-4c48-9f05-43de530521b4",
+              "stop_uid": "5cbd783b-ec15-4cb9-b7a1-48d8edfdef96",
               "what": "Send the customer a quote for 6 patch cords",
               "owner": "Office",
               "owner_email": "office@work.example",
               "due": "2026-11-20"
             },
             {
-              "follow_up_uid": "a529ccf3-1bfc-42e1-b785-7fe86bc597fa",
-              "stop_uid": "88d4d637-839b-411a-ba20-16a67cc6dd92",
+              "follow_up_uid": "310d5ef1-a876-43fd-8ba6-e6ced0c1fc88",
+              "stop_uid": "5cbd783b-ec15-4cb9-b7a1-48d8edfdef96",
               "what": "Return visit",
               "owner": "Me",
               "owner_email": "tech@work.example",
@@ -353,22 +353,22 @@
         "legs": [
           {
             "from_stop_uid": null,
-            "to_stop_uid": "59597803-e4ea-4953-be4d-c1abb09b45d0",
+            "to_stop_uid": "878c456b-9ca6-44ca-a3fa-db05ad35f07e",
             "from_name": "Home",
             "to_name": "Sample Dental Office",
             "miles": 4.5,
             "method": "gps"
           },
           {
-            "from_stop_uid": "59597803-e4ea-4953-be4d-c1abb09b45d0",
-            "to_stop_uid": "88d4d637-839b-411a-ba20-16a67cc6dd92",
+            "from_stop_uid": "878c456b-9ca6-44ca-a3fa-db05ad35f07e",
+            "to_stop_uid": "5cbd783b-ec15-4cb9-b7a1-48d8edfdef96",
             "from_name": "Sample Dental Office",
             "to_name": "Sample Medical Clinic",
             "miles": 8.0,
             "method": "estimate"
           },
           {
-            "from_stop_uid": "88d4d637-839b-411a-ba20-16a67cc6dd92",
+            "from_stop_uid": "5cbd783b-ec15-4cb9-b7a1-48d8edfdef96",
             "to_stop_uid": null,
             "from_name": "Sample Medical Clinic",
             "to_name": "Home",
@@ -379,7 +379,7 @@
       },
       "fuel": [
         {
-          "stop_uid": "beeca323-cce1-4e48-b4fe-18d2842cafa5",
+          "stop_uid": "67d9d3e4-959e-45c5-84e9-a74fd1298c46",
           "start": "2026-11-18T10:42:00-08:00",
           "end": "2026-11-18T10:56:00-08:00",
           "station": "Sample Fuel Station",
@@ -392,36 +392,36 @@
       ],
       "photos": [
         {
-          "photo_uid": "c417ed2d-4293-4bcc-a64f-d80a15d7aae4",
-          "stop_uid": "59597803-e4ea-4953-be4d-c1abb09b45d0",
+          "photo_uid": "b4925dc6-341a-454c-8540-001baec69ae7",
+          "stop_uid": "878c456b-9ca6-44ca-a3fa-db05ad35f07e",
           "kind": "receipt",
           "label": "Receipt: Stop 1, Sample Dental Office, 08:00. Parking receipt",
           "caption": "Parking receipt",
-          "attachment": "photo-c417ed2d-4293-4bcc-a64f-d80a15d7aae4.jpg",
+          "attachment": "photo-b4925dc6-341a-454c-8540-001baec69ae7.jpg",
           "attached": false,
           "taken_at": "2026-11-18T08:03:41-08:00"
         },
         {
-          "photo_uid": "8ea9008a-164a-4003-924e-374660af69d5",
-          "stop_uid": "59597803-e4ea-4953-be4d-c1abb09b45d0",
+          "photo_uid": "ba7af71e-a237-4bfb-a494-beb98c858e77",
+          "stop_uid": "878c456b-9ca6-44ca-a3fa-db05ad35f07e",
           "kind": "photo",
           "label": "Photo: Stop 1, Sample Dental Office, 08:00. Patch panel after relabel",
           "caption": "Patch panel after relabel",
-          "attachment": "photo-8ea9008a-164a-4003-924e-374660af69d5.jpg",
+          "attachment": "photo-ba7af71e-a237-4bfb-a494-beb98c858e77.jpg",
           "attached": false,
           "taken_at": "2026-11-18T10:12:05-08:00"
         }
       ],
       "removed_stops": [
         {
-          "stop_uid": "373a0e94-6f18-4f5c-ae64-78a51f4cfaed",
+          "stop_uid": "76d18447-5460-4952-9cff-6faa1e4ea219",
           "merged_into": null
         }
       ],
       "removed_line_uids": [
-        "82e4cba8-83c8-4d9d-b944-338177d9c8bb",
-        "378565f1-74ef-4a6f-a902-e31c64e9b980",
-        "a2936440-3c2c-4266-b8f3-79a871020f51"
+        "34a4483a-bbf8-4619-91d8-5f656cf09de2",
+        "1b40906e-7e95-49e4-9f69-7e1077620465",
+        "afcb620c-c5bb-4ee8-b074-8b7168779d17"
       ],
       "removed_follow_up_uids": []
     }

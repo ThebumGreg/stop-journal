@@ -85,4 +85,4 @@ def test_sample_day(tmp_path):
     day = c.get(f"/api/export.json?from={D}").json["days"][0]
     check(day)
     assert day["stops"][1]["drive_from_previous_stop"]["minutes"] == 22
-    assert day["summary"]["drive_minutes"] == 101 and day["summary"]["paid_minutes"] == 447
+    assert day["summary"]["drive_minutes"] == 101 and day["summary"]["paid_minutes"] == 446       # = 07:40 to 15:06 on the clock
