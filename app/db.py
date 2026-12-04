@@ -374,6 +374,8 @@ MIGRATIONS = [
     ("purchases", "as_tool", "INTEGER DEFAULT 0"),
     ("tools", "purchase_id", "INTEGER"),
     ("stops", "bought_for", "TEXT"),
+    # the drive's distance is the straight line x1.25 because the phone missed part of the trip (mileage says estimate)
+    ("drives", "distance_est", "INTEGER DEFAULT 0"),
 ]
 
 # Tables whose rows carry a stable uid (filled by a trigger on insert; Undo re-inserts rows WITH their uid).

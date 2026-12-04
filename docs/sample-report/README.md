@@ -149,7 +149,10 @@ made-up day, with the clinic visit booked as a calendar appointment and real-loo
   has `minutes_estimated` true.
 - Drives: `miles_method` says how the MILES were found (gps = recorded drive, routed = road route, estimate = straight
   line x1.25); `minutes_estimated` says the MINUTES are a guess because the phone sent no location for part of the trip.
-  They measure different things, so one can be an estimate while the other is not. Mileage legs link to stops by
+  They measure different things, so one can be an estimate while the other is not.
+  Since 2026-12-04 (later) `miles_method` is `estimate` also when the phone recorded only part of the trip; a stop's
+  drive minutes include any traffic slow-down on the way; every minutes value is the difference of the HH:MM times
+  shown (08:56 to 09:00 = 4). Mileage legs link to stops by
   `to_stop_uid` (null = Home).
 - **Signature** (when the office set a signing key): the email body has `Signature: hmac-sha256=<hex>`. Compute
   HMAC-SHA256 of the attached JSON file's bytes, exactly as received, with the shared key; reject the email if it differs.

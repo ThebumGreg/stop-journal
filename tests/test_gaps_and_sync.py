@@ -195,3 +195,37 @@ def test_a_hole_later_in_the_trip_keeps_the_departure(tmp_path):
     # the original case still moves the start: the phone went silent when you left
     c2 = day_with_gap(tmp_path / "b")
     assert c2.get(f"/api/day/{D}").json["drives"][0]["estimated"] is True
+
+
+def test_a_drive_the_phone_only_half_recorded_says_estimate(tmp_path):
+    """Nov 25 ComDirect: the GPS covered part of the trip, so the miles are the straight line x1.25 and the report
+    must say estimate, not recorded."""
+    far = (A[0] + 0.18, A[1])
+    d = sample.Day(D)
+    end = d.dwell(*A, d.at(8), 54)
+    d.drive(A, (A[0] + 0.09, A[1]), end, 15)                         # half way, then the phone dies
+    d.dwell(*far, end + 40 * 60, 60)
+    c = create_app(replace(CFG, data_dir=str(tmp_path)), client=sample.ListRecorder(d.points())).test_client()
+    day = c.get(f"/api/day/{D}").json
+    assert day["drives"][0]["distance_estimated"] is False             # the points reach the next stop: recorded
+    # Nov 25: the arrival had no points of its own, so the recorded trip ends where the phone died, well short of
+    # the stop (here: the stop sits further on than the last point)
+    from app import db
+    conn = db.connect(str(tmp_path))
+    conn.execute("UPDATE stops SET lat=? WHERE id=?", (far[0] + 0.1, day["stops"][1]["id"]))
+    conn.commit()
+    conn.close()
+    for s in day["stops"]:
+        c.patch(f"/api/stops/{s['id']}", json={"business_name": f"Site {s['seq']}", "status": "Confirmed",
+                                              "work_category": "Time & Material"})
+    assert c.get(f"/api/day/{D}").json["drives"][0]["distance_estimated"] is True
+    dv = c.get(f"/api/export.json?from={D}").json["days"][0]["stops"][1]["drive_from_previous_stop"]
+    assert dv["miles_method"] == "estimate"
+
+
+def test_minutes_follow_the_clock():
+    """08:56:40 to 09:00:10 shows 08:56 to 09:00: 4 min, not 3 (report review 2026-12-04)."""
+    from app.service import clock_minutes
+    t = 1_700_000_000 - 1_700_000_000 % 60
+    assert clock_minutes(t + 40, t + 4 * 60 + 10) == 4
+    assert clock_minutes(t + 59, t + 60) == 1 and clock_minutes(t, t + 59) == 0

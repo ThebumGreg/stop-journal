@@ -110,6 +110,12 @@ def fmt_time(cfg, ts):
     return datetime.fromtimestamp(ts, ZoneInfo(cfg.app_tz)).strftime("%H:%M")
 
 
+def clock_minutes(a, b):
+    """Minutes between two times as the clock shows them (fmt_time drops the seconds), so 08:56 to 09:00 is 4 and
+    back-to-back rows add up to the whole span (the user's report review, 2026-12-04)."""
+    return int(b // 60 - a // 60)
+
+
 # ---- points ------------------------------------------------------------
 def kept_points(conn, cfg, date, lo=None, hi=None):
     s, e = day_range(date, cfg.app_tz)
@@ -235,20 +241,21 @@ def rebuild_drives(conn, cfg, date):
             dep, arr = a["depart_utc"], max(b["arrive_utc"], a["depart_utc"])
         dist = _dist(conn, cfg, date, dep, arr)
         line = _straight_m(conn, cfg, date, a, b)
-        if line is not None and dist < line * SHORT_GPS_FACTOR:
+        est = bool(line is not None and dist < line * SHORT_GPS_FACTOR)
+        if est:
             # no points, or fewer than a straight line needs (the phone missed part of the trip): estimate
             dist = line * CROW_FLIES_FACTOR
         if not (d and d["edited"]):
             dep = _gap_estimate(conn, cfg, date, a, b, dep, arr, dist)     # same distance as the mileage
         if d:
             conn.execute("UPDATE drives SET seq=?, depart_utc=?, arrive_utc=?, "
-                         "distance_m=? WHERE id=?", (seq, dep, arr, dist, d["id"]))
+                         "distance_m=?, distance_est=? WHERE id=?", (seq, dep, arr, dist, int(est), d["id"]))
             keep.add(d["id"])
         else:
             cur = conn.execute(
                 "INSERT INTO drives(date,seq,from_stop_id,to_stop_id,depart_utc,"
-                "arrive_utc,distance_m,edited) VALUES (?,?,?,?,?,?,?,0)",
-                (date, seq, a["id"], b["id"], dep, arr, dist))
+                "arrive_utc,distance_m,distance_est,edited) VALUES (?,?,?,?,?,?,?,?,0)",
+                (date, seq, a["id"], b["id"], dep, arr, dist, int(est)))
             keep.add(cur.lastrowid)
     for d in existing.values():
         if d["id"] not in keep:
@@ -1369,6 +1376,10 @@ def mileage(conn, cfg, stops, drives):
     def chain(i, j):   # real drives from stop i to stop j
         return sum((by_from.get(stops[k]["id"]) or {}).get("distance_m", 0) for k in range(i, j))
 
+    def how(i, j):     # recorded, unless the phone missed part of one of those drives (straight line x1.25)
+        est = any((by_from.get(stops[k]["id"]) or {}).get("distance_estimated") for k in range(i, j))
+        return "estimate" if est else "gps"
+
     def only_traffic(i, j):
         return all(stops[k]["status"] == "Traffic" for k in range(i + 1, j))
 
@@ -1402,19 +1413,19 @@ def mileage(conn, cfg, stops, drives):
     first, last = work[0], work[-1]
     prev = next((k for k in range(first - 1, -1, -1) if stops[k]["status"] != "Traffic"), None)
     if prev is not None and _is_home_stop(stops[prev], home) and only_traffic(prev, first):
-        add("Home", name(first), chain(prev, first), "gps", stops[first]["id"])
+        add("Home", name(first), chain(prev, first), how(prev, first), stops[first]["id"])
     else:
         add("Home", name(first), *road(hpt, pt(stops[first]), 0), to_id=stops[first]["id"])
     for i, j in zip(work, work[1:]):
         if same_site(stops[i], stops[j]):
             continue      # back at the same site (e.g. after lunch): no miles between
         if only_traffic(i, j) and not short_gps(i, j):
-            add(name(i), name(j), chain(i, j), "gps", stops[j]["id"])
+            add(name(i), name(j), chain(i, j), how(i, j), stops[j]["id"])
         else:
             add(name(i), name(j), *road(pt(stops[i]), pt(stops[j]), chain(i, j)), to_id=stops[j]["id"])
     nxt = next((k for k in range(last + 1, len(stops)) if stops[k]["status"] != "Traffic"), None)
     if nxt is not None and _is_home_stop(stops[nxt], home) and only_traffic(last, nxt):
-        add(name(last), "Home", chain(last, nxt), "gps")
+        add(name(last), "Home", chain(last, nxt), how(last, nxt))
     else:
         add(name(last), "Home", *road(pt(stops[last]), hpt, 0))
     return {"basis": "home-to-home", "total_miles": round(sum(l["miles"] for l in legs), 1), "legs": legs}
@@ -1514,7 +1525,7 @@ def day_payload(conn, cfg, date, include_path=False):
         "lat": r["lat"], "lon": r["lon"],
         "arrive": fmt_time(cfg, r["arrive_utc"]), "depart": fmt_time(cfg, r["depart_utc"]),
         "arrive_ts": r["arrive_utc"], "depart_ts": r["depart_utc"],
-        "minutes": round((r["depart_utc"] - r["arrive_utc"]) / 60),
+        "minutes": clock_minutes(r["arrive_utc"], r["depart_utc"]),
         "business_name": r["business_name"] or "", "address": r["address"] or "",
         "notes": r["notes"] or "", "category": r["category"] or "",
         "status": r["status"] or "Draft", "known_site_id": r["known_site_id"],
@@ -1547,9 +1558,9 @@ def day_payload(conn, cfg, date, include_path=False):
         "id": r["id"], "from_stop_id": r["from_stop_id"], "to_stop_id": r["to_stop_id"],
         "depart": fmt_time(cfg, r["depart_utc"]), "arrive": fmt_time(cfg, r["arrive_utc"]),
         "depart_ts": r["depart_utc"], "arrive_ts": r["arrive_utc"],
-        "minutes": round((r["arrive_utc"] - r["depart_utc"]) / 60),
+        "minutes": clock_minutes(r["depart_utc"], r["arrive_utc"]),
         "miles_approx": round((r["distance_m"] or 0) / 1609.344, 1),
-        "distance_m": r["distance_m"] or 0,
+        "distance_m": r["distance_m"] or 0, "distance_estimated": bool(r["distance_est"]),
         "notes": r["notes"] or "", "edited": bool(r["edited"]),
     } for r in conn.execute("SELECT * FROM drives WHERE date=? ORDER BY seq", (date,))]
     by_id = {r["id"]: r for r in _ordered(conn, date)}
@@ -1803,7 +1814,7 @@ def _visit(conn, cfg, r, site_kind=""):
     first = notes.splitlines()[0] if notes else ""
     f = conn.execute("SELECT * FROM fuel WHERE stop_id=?", (r["id"],)).fetchone()
     return {"stop_id": r["id"], "date": r["date"], "arrive": fmt_time(cfg, r["arrive_utc"]),
-            "depart": fmt_time(cfg, r["depart_utc"]), "minutes": round((r["depart_utc"] - r["arrive_utc"]) / 60),
+            "depart": fmt_time(cfg, r["depart_utc"]), "minutes": clock_minutes(r["arrive_utc"], r["depart_utc"]),
             "stop_type": t, "type_label": STOP_TYPES.get(t, ""), "status": r["status"] or "Draft",
             "business_name": r["business_name"] or "",
             "work_category": r["work_category"] or "", "visit_result": VISIT_RESULTS.get(visit_code(r["visit_result"]), ""),

@@ -988,3 +988,14 @@ Replaces Pushover over time. `app/webpush.py`, `app/notify.py`, `app/static/sw.j
 - **PDF layout**: each day's Fuel, Mileage and Day recap close that day's own section (after its stops); Records to
   update and Follow-ups follow all days. "How to read this report" is gone; the time zone is one line at the top
   ("Times: 24-hour local time"), and sections left out on purpose are a header line.
+
+## Report round 4 (built 2026-12-04, the user's review of the round 3 PDF)
+- **Data hole later in a drive** (`service._hole_after_leaving`): see Data gaps. Nov 25 now 11:18 to 12:06.
+- **Stop drive = timesheet drive**: a stop's `drive_from_previous_stop.minutes` includes the time in a traffic
+  slow-down it passed (`report.chain_minutes`), as the joined timesheet row does. The day's `drive_minutes` adds only
+  the traffic not already inside a stop's drive (fuel stops and short breaks keep their own rows and are added as before).
+- **Miles method**: a drive whose GPS covered too little of the trip (distance replaced by straight line x1.25) is
+  flagged `drives.distance_est` (payload `distance_estimated`), and the mileage leg / report says `estimate`, not gps.
+- **Minutes follow the clock** (`service.clock_minutes`): stop, drive and timesheet minutes are the difference of the
+  shown HH:MM times (08:56 to 09:00 is 4), so back-to-back rows add up to the span. Totals can move by a minute.
+- **Format 2 PDF** hides "Billable on-site time" when it is 0 (as format 1 does).
