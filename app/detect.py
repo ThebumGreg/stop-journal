@@ -11,6 +11,10 @@ Pipeline (all thresholds come from Config and can be overridden per run):
     reported before a long quiet spell; result kind re-evaluated) whose centroids are within
     stop_radius_m * MERGE_RADIUS_FACTOR and whose gap is <= stop_merge_gap_min
     (GPS drift splits, phone-off gaps at one site). Fragments that join nothing are dropped.
+ 3b. Quiet phone (OwnTracks sends nothing while parked): an item with at least two points that is followed by
+    silence longer than stop_max_gap_min and then a point somewhere else lasts until that point minus the
+    estimated drive (distance / ~25 mph, min 5 min). The last item of TODAY (no point after it, `now` given)
+    is classed by how long it has lasted up to now ("here now"), but its departure stays at its last point.
  4. Everything between two consecutive items is a drive. Distance is the sum of
     haversine hops over the points in between (approximate).
 """
@@ -19,6 +23,10 @@ from .geo import haversine_m
 SHORT_STOP_MIN_S = 180  # default; Config.stop_short_min_s overrides
 MERGE_RADIUS_FACTOR = 1.5
 OUTLIER_LOOKAHEAD = 2  # points to peek ahead before ending a cluster
+QUIET_SPEED_MS = 11.2   # ~25 mph: the drive after a quiet stop is assumed to take distance / this
+QUIET_MIN_DRIVE_S = 300
+QUIET_ROAD_FACTOR = 1.25  # straight line to road distance
+QUIET_MAX_S = 8 * 3600    # a phone quiet longer than this is not assumed to still be at the place
 
 
 def _cluster(points, radius_m, max_gap_s):
@@ -55,8 +63,25 @@ def _make(points, i0, i1, lat, lon, kind):
             "i0": i0, "i1": i1}
 
 
-def detect(points, cfg):
-    """points: time-sorted, accuracy-filtered dicts. Returns (items, drives)."""
+def quiet_depart(points, it, max_gap_s, radius_m):
+    """The departure of an item followed by a quiet phone, or None when the rule does not apply."""
+    i1 = it["i1"]
+    if i1 <= it["i0"] or i1 + 1 >= len(points):
+        return None
+    nxt = points[i1 + 1]
+    silent = nxt["tst"] - points[i1]["tst"]
+    if silent <= max_gap_s or silent > QUIET_MAX_S:
+        return None
+    dist = haversine_m(it["lat"], it["lon"], nxt["lat"], nxt["lon"])
+    if dist <= radius_m:
+        return None
+    drive = max(QUIET_MIN_DRIVE_S, int(dist * QUIET_ROAD_FACTOR / QUIET_SPEED_MS))
+    return max(it["depart"], nxt["tst"] - drive)
+
+
+def detect(points, cfg, now=None):
+    """points: time-sorted, accuracy-filtered dicts. now: the current time, only for today (an open last stop).
+    Returns (items, drives)."""
     min_s = cfg.stop_min_minutes * 60
     short_s = getattr(cfg, "stop_short_min_s", SHORT_STOP_MIN_S)
     kind_for = lambda dur: "stop" if dur >= min_s else "short" if dur >= short_s else "noise"  # noqa: E731
@@ -81,6 +106,15 @@ def detect(points, cfg):
             prev["kind"] = kind_for(prev["depart"] - prev["arrive"])
         else:
             merged.append(dict(it))
+    for k, it in enumerate(merged):
+        dep = quiet_depart(points, it, cfg.stop_max_gap_min * 60, cfg.stop_radius_m)
+        if dep is not None and dep > it["depart"]:
+            it["depart"], it["quiet"] = dep, True
+            it["kind"] = kind_for(dep - it["arrive"])
+        elif (now and k == len(merged) - 1 and it["i1"] == len(points) - 1 and it["i1"] > it["i0"]
+              and 0 < now - it["depart"] <= QUIET_MAX_S):
+            it["open"] = True        # still here: classed by the time so far, departure stays at the last point
+            it["kind"] = kind_for(now - it["arrive"])
     items = [it for it in merged if it["kind"] != "noise"]
     for idx, it in enumerate(items):
         it["index"] = idx

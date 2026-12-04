@@ -121,12 +121,27 @@ made-up day, with the clinic visit booked as a calendar appointment and real-loo
     several, ask instead of guessing.
   - `create`: a new job: create a ticket.
   - `find`: not said: if the company has exactly one open ticket use it, otherwise create one and flag it for the office.
+  - `none` (added 2026-12-04): an internal stop (the office, a vendor) with no ticket typed: no ticket is needed.
+  - `same_job_as_stop` (added 2026-12-04): the stop number of an earlier stop the same day that is the same job (same
+    QuickBooks estimate, or same business and category). Use ONE ticket for both: the one that earlier stop uses or
+    creates (when that stop says `create`, this one says `continue`). In format 2: `job.same_job_as_stop_uid`.
   Keep your own record of which `stop_uid` went to which ticket, so an `(update N)` email updates the same ticket.
 - `records_to_update[]` has everything needed per stop (billing, visit_result, time_on_site_minutes, technician_email,
   parts/consumables/expenses as text, photo_attachments, ticket_action). `photo_attachments` and `days[].photos[].attachment`
   are the exact attachment file names in the email.
-- Billing: `summary.billable_on_site_minutes` leaves out non-billable stops; `on_site_minutes` is all on-site time.
-  "Ready for invoicing" only when `visit_result` is Complete AND `billing` is not `non_billable`.
+- Billing: `summary.billable_on_site_minutes` is hourly plus project time (since 2026-12-04 it also leaves out stops
+  with no category); `summary.hourly_on_site_minutes` (Time & Material), `project_on_site_minutes` (quoted projects
+  and migrations: tracked against the quote, not billed by the hour) and `no_category_on_site_minutes` split it.
+  `on_site_minutes` is all on-site time. "Ready for invoicing" only when `visit_result` is Complete AND `billing` is
+  `hourly` or `project`.
+- **Category** is one of eight. Added 2026-12-04: **Site survey** (a walk-through before a quote) with `billing` ""
+  (blank): whether it is billed is decided per job by the office, not by JobHub. Office and vendor stops with no
+  category are reported as Internal operations.
+- Stops (added 2026-12-04): `position_from_place` true = the stop had no GPS of its own (added by hand, or its times
+  were moved to when the phone sent nothing), so `latitude`/`longitude` are its saved place's. A drive's
+  `minutes_counted_from` (may be "") is when its counted work time starts when that is part-way along the trip.
+  A stop whose phone went quiet while parked lasts until the next point minus the estimated drive; that drive then
+  has `minutes_estimated` true.
 - Drives: `miles_method` says how the MILES were found (gps = recorded drive, routed = road route, estimate = straight
   line x1.25); `minutes_estimated` says the MINUTES are a guess because the phone sent no location for part of the trip.
   They measure different things, so one can be an estimate while the other is not. Mileage legs link to stops by
@@ -142,10 +157,14 @@ made-up day, with the clinic visit booked as a calendar appointment and real-loo
 - Per stop: `work_performed` (the note), `category` + `billing` (hourly | project | non_billable), `job_reference`
   (ticket), `visit_result`, `time_on_site_minutes`, `parts_used` (billable flag, qty, unit, unit cost),
   `consumables_used` (never billed), `expenses`, `follow_ups`, `photos`.
-- `bought_here` (vendor stops): parts bought for the truck's stock (name, part_number, quantity, unit, paid). They are
+- `bought_here` (vendor stops): what was bought there (name, part_number, quantity, unit, paid, `type`). They are
   NOT used on a job and NOT billable: never put them on a customer, ticket or invoice. A part is billed only when it
   later appears in a job stop's `parts_used`. `summary.bought_total` is the day's total paid; `records_to_update[]`
-  has them as text. Without costs (`omitted` costs) `paid` is left out.
+  has them as text. Without costs (`omitted` costs) `paid` is left out. `type` (added 2026-12-04): `part` (to truck
+  stock, billable when later used), `consumable` (to truck stock, used up, never billed) or `tool` (a tool the company
+  now owns: not stock). `bought_for` (added 2026-12-04, per stop, may be ""): the technician's own words for what the
+  purchases were for, e.g. "Systems Source est 1011, stock". It is a note: JobHub does not split parts per job, so
+  use it to attach the receipt cost to the named jobs if the office wants that, never to bill parts.
 - Top-level `follow_ups` (owner, due) are natural HubSpot tasks.
 - `omitted` lists sections left out on purpose (for example GPS coordinates or costs); they are not missing data.
 - Times are local, in the report's `timezone`.

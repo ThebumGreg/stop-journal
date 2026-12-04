@@ -105,7 +105,8 @@ def test_daily_summary_format_and_numbers_match_format_1(sample):
     assert tm["place_type"] == "client" and tm["visit_result"] == "complete"
     assert tm["customer"]["service_address"]["city"] == "Los Angeles" and tm["customer"]["service_address"]["zip"] == "90012"
     assert tm["job"] == {"category": "Time & Material", "billing": "hourly", "hubspot_ticket_id": "24681357913",
-                         "ticket_action": "use", "qbo_estimate_number": "", "tech_typed_reference": ""}
+                         "ticket_action": "use", "qbo_estimate_number": "", "tech_typed_reference": "",
+                         "same_job_as_stop_uid": ""}
     cable = next(ln for ln in tm["lines"] if ln["sku"] == "C6-1000-BLU")
     assert cable["unit_price"] == "0.45" and cable["amount"] == "63.00" and cable["quantity"] == 140
     assert cable["unit_cost"] != ""                                              # our purchase cost (documentation)

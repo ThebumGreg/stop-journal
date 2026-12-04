@@ -42,9 +42,8 @@ def build(conn, cfg, date, now, live=None, search=None):
     clock = lambda ts: datetime.fromtimestamp(ts, tz).strftime("%-I:%M %p")
     day = service.day_payload(conn, cfg, date)
     stops = [s for s in day["stops"] if s["kind"] == "stop"]
-    work = [s for s in stops if s["status"] not in ("Personal", "Lunch") and not
-            (s["status"] == "Traffic" and s["stop_type"] != "gas")]
-    unfinished = [s for s in work if s["needs"] or (s["stop_type"] != "gas" and s["status"] != "Confirmed")]
+    work = service.work_stops(stops)
+    unfinished = [s for s in work if service.unfinished(s)]
     num = {s["id"]: i + 1 for i, s in enumerate(day["stops"])}
     here = next((s for s in stops if s.get("here_now")), None)
     t = day["totals"]

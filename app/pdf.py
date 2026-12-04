@@ -39,12 +39,14 @@ INSTRUCTIONS = [
     "Stop blocks: one per confirmed stop, in order. Work performed is the full text the technician wrote. Parts used "
     "lists parts consumed at the stop. Non-billable materials (supplies such as tape or solvent) are listed separately "
     "and are not for billing. Expenses (parking, tolls, purchases) are listed with their cost; Billable says whether "
-    "they are charged to the customer. Bought here (vendor stops) lists parts bought for the truck's stock: not used "
-    "on a job and not billed at that stop. A blank HubSpot company ID means it is not known yet: match the company by "
+    "they are charged to the customer. Bought here (vendor stops) lists what was bought: parts and consumables go "
+    "to the truck's stock, a Tool is equipment the company now owns; none of it is billed at that stop, and Bought for "
+    "is the technician's note on which jobs it was for. A blank HubSpot company ID means it is not known yet: match the company by "
     "business name and address.",
-    "Category is one of seven: Time & Material (billed hourly), Quoted project and White-label migration (hours "
-    "tracked against the project), and Internal operations, Administrative, Customer outreach and Training "
-    "(non-billable). HubSpot ticket # is the service ticket number; QuickBooks estimate # is the estimate the job was "
+    "Category is one of eight: Time & Material (billed hourly), Quoted project and White-label migration (hours "
+    "tracked against the project), Internal operations, Administrative, Customer outreach and Training "
+    "(non-billable), and Site survey (a walk-through before a quote: whether it is billed is decided per job). "
+    "Office and vendor stops with no category are Internal operations and need no HubSpot ticket. HubSpot ticket # is the service ticket number; QuickBooks estimate # is the estimate the job was "
     "quoted on (quoted projects and migrations). Visit result says whether the job is complete, needs a return visit, or is waiting on parts or on the "
     "customer. Hours by category adds up on-site time only. A dash means nothing was entered.",
     "Follow-ups: what is still open, who owns it and when it is due. Create a task for each one.",
@@ -87,8 +89,8 @@ def _fuel_table(day, st, multi):
         return []
     B, Rt = st["small"], ParagraphStyle("rs", parent=st["small"], alignment=2)
     num = lambda v, f: _p("" if v is None else format(v, f), Rt)
-    rows = [[_p(f["arrival"], B), _p(f["station"] or "Fuel stop", B), num(f["gallons"], ".3f"), num(f["total"], ".2f"),
-             num(f["price_per_gallon"], ".3f"), num(f["odometer"], "d")] for f in fl]
+    rows = [[_p(f["arrival"], B), _p(f["station"] or "Fuel stop", B), num(f["gallons"], ".3f"), _p(_money(f["total"]), Rt),
+             _p("" if f["price_per_gallon"] is None else f"${f['price_per_gallon']:.3f}", Rt), num(f["odometer"], "d")] for f in fl]
     title = "Fuel" + (f": {day['date']}" if multi else "")
     return [Paragraph(title, st["h1"]),
             _grid(["Time", "Station", "Gallons", "Total", "Price / gal", "Odometer"], rows,
@@ -237,12 +239,12 @@ def _parts_table(parts, st):
         row = [_p(p["name"], st["small"]), _p(p["part_number"], st["small"]),
                _p(f"{p['quantity']:g}", st["small"]), _p(p["unit"], st["small"])]
         if costs:
-            row.append(_p("" if p["unit_cost"] is None else f"{p['unit_cost']:.2f}", st["small"]))
+            row.append(_p(_money(p["unit_cost"]), st["small"]))
         rows.append(row + [_p("yes" if p["billable"] else "no", st["small"])])
     head = ["Part", "Part #", "Qty", "Unit"] + (["Unit cost"] if costs else []) + ["Billable"]
-    widths = [1.65, 0.9, 0.45, 0.5] + ([0.8] if costs else []) + [0.75]
+    widths = [1.5, 0.95, 0.4, 0.45] + ([0.75] if costs else []) + [0.65]     # 4.7 in: fits beside the labels
     if not costs:
-        widths[0] += 0.8
+        widths[0] += 0.75
     return _grid(head, rows, [w * inch for w in widths], st)
 
 
@@ -250,7 +252,7 @@ _BILLING = {"hourly": "billed hourly", "project": "tracked against the project",
 
 
 def _money(v):
-    return "" if v is None else f"{v:.2f}"
+    return "" if v is None else f"${v:,.2f}"
 
 
 def _expenses_table(items, st):
@@ -258,7 +260,7 @@ def _expenses_table(items, st):
              _p(_money(e["line_cost"]), st["small"]), _p("yes" if e["billable"] else "no", st["small"])] for e in items]
     total = sum(e["line_cost"] or 0 for e in items)
     rows.append([Paragraph("Total", st["th"]), _p("", st["small"]), _p("", st["small"]),
-                 Paragraph(f"{total:.2f}", st["th"]), _p("", st["small"])])
+                 Paragraph(_money(total), st["th"]), _p("", st["small"])])
     return _grid(["Expense", "Qty", "Unit cost", "Cost", "Billable"], rows,
                  [1.85 * inch, 0.45 * inch, 0.8 * inch, 0.8 * inch, 0.75 * inch], st)
 
@@ -268,24 +270,30 @@ def _bought_table(items, st):
     rows = []
     for b in items:
         row = [_p(b["name"], st["small"]), _p(b["part_number"], st["small"]), _p(f"{b['quantity']:g}", st["small"]),
-               _p(b["unit"], st["small"])]
+               _p(b["unit"], st["small"]), _p(BOUGHT_TYPE.get(b.get("type"), "Part"), st["small"])]
         rows.append(row + ([_p(_money(b["paid"]), st["small"])] if paid else []))
     if paid:
         rows.append([Paragraph("Total", st["th"]), _p("", st["small"]), _p("", st["small"]), _p("", st["small"]),
-                     Paragraph(f"{sum(b['paid'] or 0 for b in items):.2f}", st["th"])])
-    widths = [1.85, 0.9, 0.45, 0.5] + ([0.95] if paid else [])
+                     _p("", st["small"]), Paragraph(_money(sum(b['paid'] or 0 for b in items)), st["th"])])
+    widths = [1.3, 1.0, 0.5, 0.45, 0.85] + ([0.65] if paid else [])
     if not paid:
-        widths[0] += 0.95
-    return _grid(["Bought (to truck stock)", "Part #", "Qty", "Unit"] + (["Paid"] if paid else []), rows,
+        widths[0] += 0.65
+    return _grid(["Bought", "Part #", "Qty", "Unit", "Type"] + (["Paid"] if paid else []), rows,
                  [w * inch for w in widths], st)
 
 
-def _followups_table(items, st, extra=None, total=7.0):
+BOUGHT_TYPE = {"part": "Part", "consumable": "Consumable", "tool": "Tool"}
+
+
+def _followups_table(items, st, extra=None, total=7.0, dated=False):
     head = ["Follow-up", "Owner", "Due"]
-    widths = [3.5, 1.0, 0.9]
+    widths = [3.4, 0.9, 1.0]
     if extra:
         head.insert(0, "Business")
         widths.insert(0, 1.4)
+    if dated:
+        head.insert(0, "Date")
+        widths.insert(0, 0.95)
     scale = total / sum(widths)
     widths = [w * scale * inch for w in widths]
     rows = []
@@ -293,6 +301,8 @@ def _followups_table(items, st, extra=None, total=7.0):
         row = [_p(f["what"], st["small"]), _p(f["owner"], st["small"]), _p(f["due"], st["small"])]
         if extra:
             row.insert(0, _p(f["business_name"], st["small"]))
+        if dated:
+            row.insert(0, _p(f["date"], st["small"]))
         rows.append(row)
     return _grid(head, rows, widths, st)
 
@@ -302,7 +312,8 @@ def _category_table(day, st):
     if not rows:
         return []
     bill = {"hourly": "Billed hourly", "project": "Tracked against the project", "non_billable": "Non-billable", "": "—"}
-    body = [[_p(r["category"], st["base"]), _p(bill.get(r["billing"], "—"), st["base"]),
+    body = [[_p(r["category"], st["base"]),
+             _p("Decided per job" if r["category"] == "Site survey" else bill.get(r["billing"], "—"), st["base"]),
              _p(_hm(r["on_site_minutes"]), st["right"])] for r in rows]
     return [Spacer(1, 6), Paragraph("Hours by category (on-site time)", st["h2"]),
             _grid(["Category", "Billing", "On-site time"], body, [2.4 * inch, 2.6 * inch, 2.0 * inch], st)]
@@ -313,7 +324,8 @@ LABEL_W = 2.2 * inch
 
 _TICKET_TEXT = {"continue": "Not given: continuing an open job (find its ticket)",
                 "create": "Not given: a new job (create a ticket)",
-                "find": "Not given (use the one open ticket, else create one)"}
+                "find": "Not given (use the one open ticket, else create one)",
+                "none": "None needed (internal: office or vendor stop)"}
 
 
 def _stop_block(s, st):
@@ -325,10 +337,13 @@ def _stop_block(s, st):
         drive_txt = f"{drive['miles_approx']} mi" + (f" from {origin}" if origin else "")
         if drive["minutes"] is not None:
             drive_txt += f", {drive['minutes']} min" + (" (estimated: no location data)" if drive.get("estimated") else "")
+            if drive.get("minutes_counted_from"):
+                drive_txt += f" (work time counted from {drive['minutes_counted_from']})"
     if drive and drive["notes"]:
         drive_txt += f". Drive notes: {drive['notes']}"
     latlon = None if "latitude" not in s else (
-        "(no GPS data)" if s["latitude"] is None else f"{s['latitude']:.6f}, {s['longitude']:.6f}")
+        "(no GPS data)" if s["latitude"] is None else f"{s['latitude']:.6f}, {s['longitude']:.6f}"
+        + (" (the saved place: no GPS during this stop)" if s.get("position_from_place") else ""))
     rows = [("Stop number", str(s["stop_number"])), ("Business name", s["business_name"]),
             ("Address", s["address"])]
     if s.get("added_from_receipt"):
@@ -347,8 +362,10 @@ def _stop_block(s, st):
         rows.append(("Personal break (unpaid)", "; ".join(f"{x['from']} to {x['to']}, {x['minutes']} min" for x in brk)))
     rows += [("Drive from previous stop", drive_txt),
              ("HubSpot company ID", s["hubspot_company_id"]),
-             ("Category", s["category"] + (f" ({_BILLING[s['billing']]})" if s["category"] and s["billing"] else "")),
-             ("HubSpot ticket", s.get("hubspot_ticket", s["job_reference"]) or _TICKET_TEXT.get(s.get("ticket_action"), "")),
+             ("Category", s["category"] + (f" ({_BILLING[s['billing']]})" if s["category"] and s["billing"] else
+                                           " (billing decided per job)" if s["category"] == "Site survey" else "")),
+             ("HubSpot ticket", (s.get("hubspot_ticket", s["job_reference"]) or _TICKET_TEXT.get(s.get("ticket_action"), ""))
+              + (f" (same job as stop {s['same_job_as_stop']}: one ticket for both)" if s.get("same_job_as_stop") else "")),
              ("QuickBooks estimate #", s.get("qbo_estimate", "")), ("Visit result", s["visit_result"])]
     for i, piece in enumerate(_fit(s["work_performed"], st["base"], 7 * inch - LABEL_W - 12, MAX_ROW_H)):
         rows.append(("Work performed" if i == 0 else "Work performed (continued)", piece))
@@ -356,6 +373,8 @@ def _stop_block(s, st):
         rows.append(("Parts used", _parts_table(s["parts_used"], st)))
     if s.get("bought_here"):
         rows.append(("Bought here", _bought_table(s["bought_here"], st)))
+    if s.get("bought_for"):
+        rows.append(("Bought for", s["bought_for"]))
     if s.get("consumables_used"):
         rows.append(("Non-billable materials", _parts_table(s["consumables_used"], st)))
     if s.get("expenses"):
@@ -415,8 +434,14 @@ def render(report, load_photo=None):
 
     def summary_rows(day):
         sm = day["summary"]
-        rows = [("On-site time", _hm(sm["on_site_minutes"])),
-                ("Billable on-site time", _hm(sm.get("billable_on_site_minutes", sm["on_site_minutes"])))]
+        rows = [("On-site time", _hm(sm["on_site_minutes"]))]
+        if "hourly_on_site_minutes" in sm:
+            rows += [("Billed hourly (on site)", _hm(sm["hourly_on_site_minutes"])),
+                     ("Project time (on site)", _hm(sm["project_on_site_minutes"]))]
+            if sm.get("no_category_on_site_minutes"):
+                rows.append(("No category yet (on site)", _hm(sm["no_category_on_site_minutes"])))
+        else:
+            rows.append(("Billable on-site time", _hm(sm.get("billable_on_site_minutes", sm["on_site_minutes"]))))
         if sm.get("lunch_minutes"):
             rows.append(("Lunch (paid, not billed)" if sm.get("lunch_paid", True) else "Lunch (unpaid)",
                          _hm(sm["lunch_minutes"])))
@@ -425,11 +450,11 @@ def render(report, load_photo=None):
                  ("Approximate miles", f"{sm['miles_approx']} mi (approximate)"),
                  ("Stops confirmed", str(sm["stops_confirmed"]))]
         if sm.get("expenses_total"):
-            rows.append(("Expenses", f"{sm['expenses_total']:.2f}"))
+            rows.append(("Expenses", _money(sm["expenses_total"])))
         if sm.get("fuel_total"):
-            rows.append(("Fuel", f"{sm['fuel_total']:.2f}"))
+            rows.append(("Fuel", _money(sm["fuel_total"])))
         if sm.get("bought_total"):
-            rows.append(("Bought for truck stock", f"{sm['bought_total']:.2f}"))
+            rows.append(("Bought at vendors", _money(sm["bought_total"])))
         if day.get("day_start") or day.get("day_end"):
             rows.append(("Work day", f"{day.get('day_start') or '—'} to {day.get('day_end') or '—'}"))
         return rows + _end_day_rows(day.get("end_day"))
@@ -454,29 +479,31 @@ def render(report, load_photo=None):
             story.extend(blk)
 
     story.append(Paragraph("Records to update", st["h1"]))
-    head = ["Business name", "Address", "Arrival", "Departure", "Category", "Ticket / estimate", "Work performed",
-            "Parts used"]
-    widths = [0.95, 0.95, 0.7, 0.95, 0.85, 0.7, 1.4, 1.2]
+    # the address and the full details are in each stop block above: this table is one short row per stop
+    head = ["#", "Business", "Time", "Category", "Ticket / est.", "Work performed", "Parts used"]
+    widths = [0.3, 1.1, 0.95, 0.9, 0.95, 1.75, 1.05]
     if multi:
         head.insert(0, "Date")
         widths.insert(0, 0.8)
+        widths[head.index("Work performed")] -= 0.45
+        widths[head.index("Business")] -= 0.35
     scale = 7.0 / sum(widths)
     widths = [w * scale * inch for w in widths]
     work_w = widths[head.index("Work performed")] - 12
     rows = []
     for r in report["records_to_update"]:
         parts = "; ".join(r["parts_used"]) if r["parts_used"] else ""
+        tick = r.get("hubspot_ticket", r["job_reference"]) or ("none" if r.get("ticket_action") == "none" else "")
         for i, piece in enumerate(_fit(r["work_performed"], st["small"], work_w, MAX_ROW_H)):
             if i == 0:
-                row = [_p(r["business_name"], st["small"]), _p(r["address"], st["small"]),
-                       _p(r["arrival"], st["small"]), _p(r["departure"], st["small"]),
+                row = [_p(str(r.get("stop_number", "")), st["small"]), _p(r["business_name"], st["small"]),
+                       _p(f"{r['arrival']}–{r['departure']}", st["small"]),
                        _p(r["category"], st["small"]),
-                       _p(" / ".join(x for x in (r.get("hubspot_ticket", r["job_reference"]), r.get("qbo_estimate", "")) if x),
-                          st["small"]),
+                       _p(" / ".join(x for x in (tick, r.get("qbo_estimate", "")) if x), st["small"]),
                        _p(piece, st["small"]), _p(parts, st["small"])]
             else:  # long text continues on following rows (a table row cannot span pages)
                 blank = Paragraph("", st["small"])
-                row = [_p(f"(continued) {r['business_name']}", st["small"]), blank, blank, blank, blank, blank,
+                row = [blank, _p(f"(continued) {r['business_name']}", st["small"]), blank, blank, blank,
                        _p(piece, st["small"]), blank]
             if multi:
                 row.insert(0, _p(r["date"], st["small"]))
@@ -490,9 +517,7 @@ def render(report, load_photo=None):
         pass                                  # left out of this export
     elif report["follow_ups"]:
         story.append(Paragraph("Follow-ups", st["h1"]))
-        fl = [dict(f, what=f["what"], business_name=(f["date"] + " " if multi else "") + f["business_name"])
-              for f in report["follow_ups"]]
-        story.append(_followups_table(fl, st, extra=True))
+        story.append(_followups_table(report["follow_ups"], st, extra=True, dated=multi))
     else:
         story.append(Paragraph("Follow-ups", st["h1"]))
         story.append(_p("None.", st["base"]))

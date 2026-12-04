@@ -8,7 +8,7 @@
   "date_from": "2026-11-18",
   "date_to": "2026-11-18",
   "timezone": "America/Los_Angeles",
-  "generated_at": "2026-11-24T12:41:23-08:00",
+  "generated_at": "2026-12-04T11:10:42-08:00",
   "days": [
     {
       "date": "2026-11-18",
@@ -18,6 +18,9 @@
       "summary": {
         "on_site_minutes": 316,
         "billable_on_site_minutes": 290,
+        "hourly_on_site_minutes": 150,
+        "project_on_site_minutes": 140,
+        "no_category_on_site_minutes": 0,
         "drive_minutes": 101,
         "traffic_minutes": 14,
         "fuel_stop_minutes": 14,
@@ -182,7 +185,7 @@
             "from": "Home",
             "to": "Sample Dental Office",
             "to_id": 2,
-            "to_stop_uid": "8284a692-1c1a-466e-a937-19ece0fa4c3e",
+            "to_stop_uid": "f4984502-514b-4d34-a730-a06ef3659bdb",
             "miles": 4.5,
             "method": "gps"
           },
@@ -190,7 +193,7 @@
             "from": "Sample Dental Office",
             "to": "Sample Supply House",
             "to_id": 4,
-            "to_stop_uid": "04a15fbb-e607-4522-8e48-6628c94defbb",
+            "to_stop_uid": "ed8e6508-5640-47ec-bd60-e54a1e7b20b7",
             "miles": 3.6,
             "method": "gps"
           },
@@ -198,7 +201,7 @@
             "from": "Sample Supply House",
             "to": "Sample Medical Clinic",
             "to_id": 6,
-            "to_stop_uid": "73da59e9-ae78-41e4-8316-fbbccc51ac96",
+            "to_stop_uid": "072769c6-145f-4e21-93fe-91b5cbf035d1",
             "miles": 6.2,
             "method": "estimate"
           },
@@ -223,13 +226,14 @@
       "stops": [
         {
           "stop_number": 1,
-          "stop_uid": "8284a692-1c1a-466e-a937-19ece0fa4c3e",
+          "stop_uid": "f4984502-514b-4d34-a730-a06ef3659bdb",
           "added_from_receipt": false,
           "business_name": "Sample Dental Office",
           "address": "100 Example Ave, Suite 210, Los Angeles, CA 90012",
           "place_type": "",
           "latitude": 34.1039096121667,
           "longitude": -118.20662654803587,
+          "position_from_place": false,
           "arrival": "08:00",
           "departure": "10:30",
           "arrival_iso": "2026-11-18T08:00:00-08:00",
@@ -243,6 +247,7 @@
             "miles_method": "gps",
             "from": "Home",
             "from_type": "Home",
+            "minutes_counted_from": "",
             "notes": "",
             "estimated": false,
             "minutes_estimated": false,
@@ -254,6 +259,7 @@
           "job_reference": "24681357913",
           "hubspot_ticket": "24681357913",
           "ticket_action": "use",
+          "same_job_as_stop": null,
           "qbo_estimate": "",
           "visit_result": "Complete",
           "work_performed": "Ran two Cat 6 drops from the network rack to the front desk.\nTerminated both ends with keystone jacks and tested: both pass.\nRelabeled the patch panel ports 12 and 13.",
@@ -308,6 +314,7 @@
             }
           ],
           "bought_here": [],
+          "bought_for": "",
           "follow_ups": [],
           "photos": [
             1,
@@ -315,20 +322,21 @@
           ],
           "invoice_request": {
             "version": 1,
-            "sent_at": "2026-11-24T12:41-08:00",
+            "sent_at": "2026-12-04T11:10-08:00",
             "billed_through": "10:30",
             "time_on_site_minutes": 150
           }
         },
         {
           "stop_number": 2,
-          "stop_uid": "04a15fbb-e607-4522-8e48-6628c94defbb",
+          "stop_uid": "ed8e6508-5640-47ec-bd60-e54a1e7b20b7",
           "added_from_receipt": false,
           "business_name": "Sample Supply House",
           "address": "200 Vendor Way, Los Angeles, CA 90012",
           "place_type": "vendor",
           "latitude": 34.09493297098238,
           "longitude": -118.15241526765774,
+          "position_from_place": false,
           "arrival": "11:06",
           "departure": "11:31",
           "arrival_iso": "2026-11-18T11:06:00-08:00",
@@ -342,6 +350,7 @@
             "miles_method": "gps",
             "from": "Sample Dental Office",
             "from_type": "Client",
+            "minutes_counted_from": "",
             "notes": "",
             "estimated": false,
             "minutes_estimated": false,
@@ -352,7 +361,8 @@
           "billing": "non_billable",
           "job_reference": "",
           "hubspot_ticket": "",
-          "ticket_action": "find",
+          "ticket_action": "none",
+          "same_job_as_stop": null,
           "qbo_estimate": "",
           "visit_result": "",
           "work_performed": "Picked up a 1000 ft box of Cat 6 for the clinic job.",
@@ -365,29 +375,33 @@
               "part_number": "C6-1000-BLU",
               "quantity": 1000.0,
               "unit": "ft",
-              "paid": 189.0
+              "paid": 189.0,
+              "type": "part"
             },
             {
               "name": "Keystone jack Cat 6 - white",
               "part_number": "KJ-C6-W",
               "quantity": 25.0,
               "unit": "ea",
-              "paid": 62.5
+              "paid": 62.5,
+              "type": "part"
             }
           ],
+          "bought_for": "",
           "follow_ups": [],
           "photos": [],
           "invoice_request": null
         },
         {
           "stop_number": 3,
-          "stop_uid": "73da59e9-ae78-41e4-8316-fbbccc51ac96",
+          "stop_uid": "072769c6-145f-4e21-93fe-91b5cbf035d1",
           "added_from_receipt": false,
           "business_name": "Sample Medical Clinic",
           "address": "300 Example Blvd, Los Angeles, CA 90013",
           "place_type": "",
           "latitude": 34.0230457039227,
           "longitude": -118.15243070204251,
+          "position_from_place": false,
           "arrival": "12:21",
           "departure": "14:41",
           "arrival_iso": "2026-11-18T12:21:00-08:00",
@@ -401,6 +415,7 @@
             "miles_method": "estimate",
             "from": "Sample Supply House",
             "from_type": "Vendor",
+            "minutes_counted_from": "",
             "notes": "",
             "estimated": false,
             "minutes_estimated": false,
@@ -412,6 +427,7 @@
           "job_reference": "",
           "hubspot_ticket": "",
           "ticket_action": "continue",
+          "same_job_as_stop": null,
           "qbo_estimate": "2210",
           "visit_result": "Return visit needed",
           "work_performed": "Mounted the new switch in the IT closet and patched 18 of 24 ports.\nSix ports wait on the customer's new patch cords.",
@@ -442,6 +458,7 @@
           "consumables_used": [],
           "expenses": [],
           "bought_here": [],
+          "bought_for": "",
           "follow_ups": [
             {
               "what": "Send the customer a quote for 6 patch cords",
@@ -490,7 +507,7 @@
     {
       "date": "2026-11-18",
       "stop_number": 1,
-      "stop_uid": "8284a692-1c1a-466e-a937-19ece0fa4c3e",
+      "stop_uid": "f4984502-514b-4d34-a730-a06ef3659bdb",
       "business_name": "Sample Dental Office",
       "address": "100 Example Ave, Suite 210, Los Angeles, CA 90012",
       "arrival": "08:00",
@@ -500,6 +517,7 @@
       "hubspot_ticket": "24681357913",
       "qbo_estimate": "",
       "ticket_action": "use",
+      "same_job_as_stop": null,
       "work_performed": "Ran two Cat 6 drops from the network rack to the front desk.\nTerminated both ends with keystone jacks and tested: both pass.\nRelabeled the patch panel ports 12 and 13.",
       "parts_used": [
         "140 x Cat 6 cable (C6-1000-BLU)",
@@ -517,6 +535,7 @@
         "Parking $12.00"
       ],
       "bought_here": [],
+      "bought_for": "",
       "photo_attachments": [
         "photos_2026_11_18_stop-1-sample-dental-office-receipt-1.jpg",
         "photos_2026_11_18_stop-1-sample-dental-office-photo-2.jpg"
@@ -525,7 +544,7 @@
     {
       "date": "2026-11-18",
       "stop_number": 2,
-      "stop_uid": "04a15fbb-e607-4522-8e48-6628c94defbb",
+      "stop_uid": "ed8e6508-5640-47ec-bd60-e54a1e7b20b7",
       "business_name": "Sample Supply House",
       "address": "200 Vendor Way, Los Angeles, CA 90012",
       "arrival": "11:06",
@@ -534,7 +553,8 @@
       "job_reference": "",
       "hubspot_ticket": "",
       "qbo_estimate": "",
-      "ticket_action": "find",
+      "ticket_action": "none",
+      "same_job_as_stop": null,
       "work_performed": "Picked up a 1000 ft box of Cat 6 for the clinic job.",
       "parts_used": [],
       "hubspot_company_id": "",
@@ -548,12 +568,13 @@
         "1000 x Cat 6 cable (C6-1000-BLU) $189.00",
         "25 x Keystone jack Cat 6 - white (KJ-C6-W) $62.50"
       ],
+      "bought_for": "",
       "photo_attachments": []
     },
     {
       "date": "2026-11-18",
       "stop_number": 3,
-      "stop_uid": "73da59e9-ae78-41e4-8316-fbbccc51ac96",
+      "stop_uid": "072769c6-145f-4e21-93fe-91b5cbf035d1",
       "business_name": "Sample Medical Clinic",
       "address": "300 Example Blvd, Los Angeles, CA 90013",
       "arrival": "12:21",
@@ -563,6 +584,7 @@
       "hubspot_ticket": "",
       "qbo_estimate": "2210",
       "ticket_action": "continue",
+      "same_job_as_stop": null,
       "work_performed": "Mounted the new switch in the IT closet and patched 18 of 24 ports.\nSix ports wait on the customer's new patch cords.",
       "parts_used": [
         "60 x Cat 6 cable (C6-1000-BLU)",
@@ -576,6 +598,7 @@
       "consumables_used": [],
       "expenses": [],
       "bought_here": [],
+      "bought_for": "",
       "photo_attachments": []
     }
   ],
@@ -583,7 +606,7 @@
     {
       "date": "2026-11-18",
       "stop_number": 3,
-      "stop_uid": "73da59e9-ae78-41e4-8316-fbbccc51ac96",
+      "stop_uid": "072769c6-145f-4e21-93fe-91b5cbf035d1",
       "business_name": "Sample Medical Clinic",
       "what": "Send the customer a quote for 6 patch cords",
       "owner": "Office",
@@ -594,7 +617,7 @@
     {
       "date": "2026-11-18",
       "stop_number": 3,
-      "stop_uid": "73da59e9-ae78-41e4-8316-fbbccc51ac96",
+      "stop_uid": "072769c6-145f-4e21-93fe-91b5cbf035d1",
       "business_name": "Sample Medical Clinic",
       "what": "Return visit",
       "owner": "Me",

@@ -39,7 +39,9 @@ Single user. Your location data stays on your own server.
   Only on that tap.
 - **Send for invoice**: a finished Time & Material stop can be emailed to your work AI agent right away (time on site,
   billable parts and expenses, after a preview) so it can invoice while you are still there. Only on that tap.
-- **Vendor stops record what you bought** ("Bought here"): it goes into truck stock and the purchase log, never billed.
+- **Vendor stops record what you bought** ("Bought here"): each line is a Part or Consumable (into truck stock and the
+  purchase log, never billed there) or a Tool (becomes a Truck → Tools entry with the price and receipt); an optional
+  **Bought for** line says which jobs it was for.
   **Truck → Receipts** turns photos of old gas and store receipts into stops (for days with no GPS).
 - Parts that were never used on a stop can be **deleted permanently**; used ones are removed from the catalog and keep
   their history.
@@ -58,6 +60,8 @@ Single user. Your location data stays on your own server.
 - A **live status** box: where the phone is now and how long it has been there.
 - Sync, Confirm all known and Undo are on the **Reports** page. Once the day is ended, no more stops are added to it.
 - Tag a stop **Lunch** (left out, by time only) or **Traffic** (a slow-down: its minutes count as drive time). Export is blocked until no stop is left in Draft.
+- **Day complete** badge on the day page (Start and End day set, every work stop finished) and **▶ Start day / ■ End
+  day** tags on the stops where the day started and ended. A phone that goes quiet while parked still makes a stop.
 - **Start day / End day** buttons (either can be used alone; any stop can also be made the start or end, and **End at home** adds a basic Home stop), **one-tap confirm** for saved places (and Confirm all known),
   "usual parts" per business, and **Undo** for delete, merge, split and re-detect.
 - A **Notes & parts** sheet per stop slides up for the work performed, category, job/ticket reference, parts, expenses (parking,
@@ -262,7 +266,9 @@ and a guide for the agent are in `docs/sample-report/` (regenerate with `python 
 - `summary.paid_minutes` = on-site + drive + lunch (when `lunch_paid`; Settings → Pay rules). `drive_minutes`
   includes `traffic_minutes` (time at fuel stops and short breaks: `fuel_stop_minutes`, `short_break_minutes`, plus traffic).
   The `timesheet` rows marked paid add up to `paid_minutes`.
-- Vendor stops list `bought_here` (bought for truck stock, never billed). Stops already sent for invoice carry
+- Vendor stops list `bought_here` (bought for truck stock or as tools, never billed; `type`, and `bought_for`).
+  Office and vendor stops need no ticket (`ticket_action` none); a later visit on the same job the same day has
+  `same_job_as_stop`. Categories include Site survey (billing decided per job). Stops already sent for invoice carry
   `invoice_request` {version, sent_at, billed_through, time_on_site_minutes}: the agent must not invoice them again.
 - Two more emails go to the agent, only when you tap: `JobHub Invoice Request <date> – <customer>` and
   `JobHub Late Notice <ticket>`. Their formats and samples are in `docs/sample-report/README.md`.

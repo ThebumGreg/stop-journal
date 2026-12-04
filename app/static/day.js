@@ -58,7 +58,7 @@ async function api(method, url, body) {
 
 function applyDay(d) {
   S.stops = d.stops; S.drives = d.drives; S.totals = d.totals; S.undo = d.undo || null;
-  S.marks = d.marks || {}; S.endDay = d.end_day || null; S.autoMin = d.auto_sync_min;
+  S.marks = d.marks || {}; S.endDay = d.end_day || null; S.startStop = d.start_stop_id || null; S.dayStatus = d.day_status || null; S.autoMin = d.auto_sync_min;
   if (d.path) S.path = d.path;
   S.cal = d.calendar || []; S.calErr = d.calendar_error || '';
   if (d.followup_owners) S.owners = d.followup_owners;
@@ -354,14 +354,31 @@ function newPartForm(box, name, qty, s, err) {
 // (put it on a job when you use it). Lines can be changed (qty, paid) or taken back out.
 function boughtBlock(s, err) {
   const box = el('div');
-  box.append(el('label', null, 'Bought here (adds to truck stock)'));
+  box.append(el('label', null, 'Bought here (parts and consumables go to truck stock, tools to Truck → Tools)'));
   const money = v => v == null || v === '' ? '' : Number(v).toFixed(2);
+  const forIn = el('input'); forIn.placeholder = 'Bought for (optional): e.g. Systems Source est 1011, stock';
+  forIn.value = s.bought_for || ''; forIn.maxLength = 200; forIn.className = 'boughtfor';
+  forIn.title = 'Which jobs these were for, in your words. The report passes it to the agent; nothing is split per part.';
+  forIn.onchange = () => run(() => api('POST', '/api/stops/' + s.id + '/bought-for', {bought_for: forIn.value}), err);
+  if ((s.bought || []).length || s.bought_for) box.append(forIn);
   (s.bought || []).forEach(b => {
     const row = el('div', 'prow brow'); row.style.gridTemplateColumns = '1fr auto 72px 36px';
     const nm = el('div', 'pn');
     nm.append(el('div', null, b.name + (b.sku ? ' · ' + b.sku : '') + (b.unit && b.unit !== 'ea' ? ' (' + b.unit + ')' : '')),
               el('div', 'lt', (b.paid != null ? '$' + b.paid.toFixed(2) + ' paid' + (b.each != null && b.qty !== 1 ? ' ($' + b.each.toFixed(2) + ' each)' : '')
                                               : 'what you paid: optional') + (b.note && /^\d/.test(b.note) ? ' · ' + b.note : '')));
+    const ty = el('select', 'btype'); ty.title = 'Part: billable when used on a job. Consumable: used up, not billed. Tool: you own it (Truck → Tools)';
+    [['part', 'Part'], ['consumable', 'Consumable'], ['tool', 'Tool']].forEach(([k, t]) => { const o = el('option', null, t); o.value = k; ty.append(o); });
+    ty.value = b.type || 'part';
+    ty.onchange = () => {
+      const t = ty.value;
+      if (t === 'tool' && !confirm(b.name + ' becomes ' + b.qty + ' tool' + (Number(b.qty) === 1 ? '' : 's') +
+          ' in Truck → Tools (with the price paid and the receipt) and leaves truck stock.')) { ty.value = b.type || 'part'; return; }
+      if (b.type === 'tool' && !confirm('Its tool entries in Truck → Tools are deleted and it goes back into truck stock.')) { ty.value = 'tool'; return; }
+      run(() => api('PATCH', '/api/purchases/' + b.id, {type: t}), err, () => { loadParts(); })
+        .then(() => { if (ty.isConnected) ty.value = b.type || 'part'; });       // refused: show what it still is
+    };
+    nm.append(ty);
     const setQty = v => run(() => api('PATCH', '/api/purchases/' + b.id, {qty: v}), err, () => { loadParts(); });
     const qs = el('div', 'qtys');
     const minus = el('button', null, '−'); minus.type = 'button'; minus.title = 'One less';
@@ -375,7 +392,8 @@ function boughtBlock(s, err) {
     paid.title = 'Total paid for this line';
     paid.onchange = () => run(() => api('PATCH', '/api/purchases/' + b.id, {paid: paid.value.trim().replace(/^\$/, '') || null}), err);
     const x = el('button', 'danger', '✕'); x.type = 'button'; x.title = 'Remove (takes it back out of truck stock)';
-    x.onclick = () => { if (confirm('Remove ' + b.name + '? ' + b.qty + ' ' + (b.unit || 'ea') + ' come back out of truck stock.'))
+    x.onclick = () => { if (confirm('Remove ' + b.name + '? ' + (b.type === 'tool' ? 'Its tool entries in Truck → Tools are deleted.'
+                                    : b.qty + ' ' + (b.unit || 'ea') + ' come back out of truck stock.')))
                           run(() => api('DELETE', '/api/purchases/' + b.id), err, () => { loadParts(); }); };
     row.append(nm, qs, paid, x);
     box.append(row);
@@ -430,16 +448,26 @@ function boughtBlock(s, err) {
     fresh.replaceChildren(el('div', 'hint', '“' + v + '” is not in your parts list yet. It is added there and to truck stock.'));
     const unit = el('select'); UNITS.forEach(([k, t]) => { const o = el('option', null, t); o.value = k; unit.append(o); });
     const kind = el('select');
-    [['part', 'Part (billable when used)'], ['consumable', 'Consumable (not billed)']].forEach(([k, t]) => { const o = el('option', null, t); o.value = k; kind.append(o); });
+    [['part', 'Part (billable when used)'], ['consumable', 'Consumable (not billed)'], ['tool', 'Tool (Truck → Tools)']]
+      .forEach(([k, t]) => { const o = el('option', null, t); o.value = k; kind.append(o); });
     const sku = el('input'); sku.placeholder = 'Part # (optional)';
     const sell = el('input'); sell.inputMode = 'decimal'; sell.placeholder = 'later is fine';
     const g = el('div', 'two');
     g.append(labeled('Counted in', unit), labeled('Type', kind), labeled('Part #', sku), labeled('You charge per unit', sell));
     const ok = el('button', 'primary', 'Add to Bought here'); ok.type = 'button';
     const no = el('button', null, 'Cancel'); no.type = 'button'; no.onclick = () => { fresh.hidden = true; };
-    ok.onclick = () => run(() => api('POST', '/api/stops/' + s.id + '/bought',
-      {name: v, unit: unit.value, type: kind.value, sku: sku.value.trim() || null,
-       unit_cost: sell.value.trim().replace(/^\$/, '') || null, qty: qty.value, paid: paid.value.trim().replace(/^\$/, '') || null}), err, done);
+    ok.onclick = () => run(async () => {
+      const tool = kind.value === 'tool';
+      let d = await api('POST', '/api/stops/' + s.id + '/bought',
+        {name: v, unit: unit.value, type: tool ? 'part' : kind.value, sku: sku.value.trim() || null,
+         unit_cost: sell.value.trim().replace(/^\$/, '') || null, qty: qty.value, paid: paid.value.trim().replace(/^\$/, '') || null});
+      if (tool) {        // a tool: recorded as bought here, then moved to Truck → Tools
+        const st = (d.stops || []).find(x => x.id === s.id);
+        const line = st && (st.bought || []).filter(b => b.name.toLowerCase() === v.toLowerCase()).pop();
+        if (line) d = await api('PATCH', '/api/purchases/' + line.id, {type: 'tool'});
+      }
+      return d;
+    }, err, done);
     fresh.append(g, btnRow(ok, no));
     fresh.hidden = false;
   };
@@ -460,7 +488,7 @@ function boughtBlock(s, err) {
 // Finish checks what the stop's type needs, saves the visit result and confirms the stop. It does not set the
 // departure: that keeps following the GPS until you type it or tap Leaving now, so you can finish before driving off.
 const CATS = ['Time & Material', 'Quoted project', 'White-label migration', 'Internal operations',
-              'Administrative', 'Customer outreach', 'Training'];
+              'Administrative', 'Customer outreach', 'Training', 'Site survey'];
 const RESULTS = [['complete', 'Complete'], ['return', 'Return visit'], ['waiting_parts', 'Waiting for parts'],
                  ['waiting_customer', 'Waiting for customer']];
 const FIELDS = ['business_name', 'address', 'category', 'known_site_id', 'arrive', 'depart',
@@ -642,6 +670,11 @@ function expensesBlock(s, err) {
   return box;
 }
 
+// the iPhone keyboard checks spelling only where the field asks for it
+function spelling(inp) {
+  inp.spellcheck = true; inp.setAttribute('autocorrect', 'on'); inp.setAttribute('autocapitalize', 'sentences');
+}
+
 function followBlock(s, err) {
   const box = el('div');
   box.append(el('label', null, 'Follow-ups (what is still open)'));
@@ -649,6 +682,7 @@ function followBlock(s, err) {
     const row = el('div', 'fu');
     const patch = body => run(() => api('PATCH', '/api/follow-ups/' + f.id, body), err);
     const t = el('input'); t.value = f.text; t.onchange = () => patch({text: t.value});
+    spelling(t);
     const o = el('select'); o.title = 'Owner';                    // names from Settings → Me → Follow-up owners
     const names = S.owners || ['Me'];
     const optFor = (v, t) => { const x = el('option', null, t); x.value = v; return x; };
@@ -661,12 +695,26 @@ function followBlock(s, err) {
     const x = el('button', 'danger', '✕'); x.type = 'button'; x.title = 'Remove';
     x.onclick = () => run(() => api('DELETE', '/api/follow-ups/' + f.id), err);
     const two = el('div', 'two'); two.append(o, d);
+    const fix = el('button', 'quick', '✨'); fix.type = 'button'; fix.hidden = true;
+    fix.title = 'Fix spelling (sends only this follow-up text to the AI)';
+    fix.onclick = async () => {
+      fix.disabled = true;
+      try {
+        const d = await api('POST', '/api/notes/polish', {text: t.value});
+        if (d.text && d.text !== t.value && confirm('Change it to:\n\n' + d.text)) patch({text: d.text});
+        else if (d.text === t.value) err.textContent = 'Follow-up spelling looks good.';
+      } catch (e) { err.textContent = e.message; }
+      finally { fix.disabled = false; }
+    };
+    aiStatus().then(on => { fix.hidden = !on; });
+    two.append(fix);
     row.append(t, two, x);
     if (!f.owner || !f.due) row.append(el('div', 'need', 'Needs ' + (!f.owner && !f.due ? 'an owner and a due date' : !f.owner ? 'an owner' : 'a due date') + '.'));
     box.append(row);
   });
   const add = el('div', 'prow add one');
   const t = el('input'); t.placeholder = 'What is still open?';
+  spelling(t);
   const go = el('button', null, 'Add'); go.type = 'button';
   go.onclick = () => {
     if (!t.value.trim()) { err.textContent = 'Say what the follow-up is.'; return; }
@@ -836,10 +884,12 @@ function toolsBlock(s, err, inSheet) {
   const splitB = el('button', null, 'Split…'); splitB.type = 'button';
   splitB.onclick = () => { splitIn.value = addMin(s.arrive, Math.round(s.minutes / 2)); splitRow.hidden = !splitRow.hidden; };
   more.append(splitB);
-  const sb = el('button', null, 'Start day here'); sb.type = 'button'; sb.title = 'Work day starts when you arrived at this stop';
+  const offEdge = ['Personal', 'Lunch'].includes(s.status) || s.stop_type === 'break';
+  const sb = el('button', null, 'Start day here'); sb.type = 'button';
+  sb.title = offEdge ? 'Work day starts when you left this stop' : 'Work day starts when you arrived at this stop';
   sb.onclick = () => markHere(s, 'start', err);
   const eb = el('button', null, 'End day here'); eb.type = 'button';
-  eb.title = s.status === 'Personal' ? 'Work day ends when you arrived here' : 'Work day ends when you left this stop';
+  eb.title = offEdge ? 'Work day ends when you arrived here' : 'Work day ends when you left this stop';
   eb.onclick = () => markHere(s, 'end', err);
   more.append(sb, eb);
   if (s.lat != null) {
@@ -1348,7 +1398,12 @@ function stopCard(s, i) {
   const body = el('div', 'body');
   const t = el('div', 't', s.arrive + ' – ' + (s.here_now ? 'now' : s.depart) + ' · ' + dur(s.minutes));
   if (s.kind === 'short') t.append(' ', el('span', 'chip', 'short'));
+  // Start day / End day are tags on the stop where the day started and ended
+  if (S.startStop === s.id && (S.marks || {}).start) t.append(' ', el('span', 'chip daymark', '▶ Start day ' + S.marks.start));
+  const ended = S.endDay && S.endDay.stop_id === s.id;
+  if (ended) t.append(' ', el('span', 'chip daymark', '■ End day ' + S.endDay.time));
   body.append(t, el('div', 'm', cardTitle(s)));
+  if (ended) body.append(el('div', 'hint endnote', endNote(S.endDay)));
   const needs = (s.needs || []).filter(n => n !== 'stop type');
   if (needs.length && sheetType) body.append(el('div', 'need', 'Needs ' + needs.join(', ')));
   if (s.here_now) body.append(el('div', 'here', '● Here now'));
@@ -1685,17 +1740,15 @@ function buildEdit(edit, s) {
   edit.append(times, err, stat);
 }
 
-// ---- drive row ---------------------------------------------------------
-function endRow(e) {
-  const r = el('div', 'drive');
-  let t = '■ End Day ' + e.time;
-  if (e.kind === 'home') t += ' · at home (drive home counted)';
-  else if (e.miles_to_home != null)
-    t += ' · ' + e.miles_to_home + ' mi from the last job to home' + (e.method === 'estimate' ? ' (est.)' : '') + ' (in mileage, not drive time)';
-  else t += ' · save a Home on the Places page to include the miles home';
-  r.append(el('div', 'hint', t));
-  return r;
+// ---- end of day note (under the stop tagged End day) ----------------------
+function endNote(e) {
+  if (e.kind === 'home') return 'Ended at home (drive home counted)';
+  if (e.miles_to_home != null)
+    return e.miles_to_home + ' mi from here to home' + (e.method === 'estimate' ? ' (est.)' : '') + ' (in mileage, not drive time)';
+  return 'Save a Home on the Places page to include the miles home';
 }
+
+// ---- drive row ---------------------------------------------------------
 
 function driveRow(dr) {
   const key = 'd' + dr.id;
@@ -1739,6 +1792,20 @@ function toolbar() {
   const mk = (label, fn) => { const b = el('button', null, label); b.onclick = fn; bar.append(b); return b; };
   const isToday = S.date === new Date().toLocaleDateString('en-CA');
   const mk0 = S.marks || {};
+  const ds = S.dayStatus;
+  if (ds && S.stops.length) {
+    const b = el('button', 'daystatus ' + (ds.complete ? 'ok' : 'no'),
+                 ds.complete ? '✓ Day complete' : 'Not complete: ' + ds.reasons.join(' · ') + (ds.next_id ? ' ›' : ''));
+    b.type = 'button';
+    b.title = ds.complete ? 'Start and End day are set and every work stop is finished'
+                          : 'Complete = Start day and End day set, and every work stop between them finished';
+    b.onclick = () => {
+      const nx = ds.next_id && S.stops.find(x => x.id === ds.next_id);
+      if (nx) { setSel(nx.id, true); openSheet(nx.id); }
+      else { S.tool = S.tool === 'day' ? null : 'day'; render(false); }
+    };
+    bar.append(b);
+  }
   if (isToday && !mk0.start) {
     const openForm = () => { S.tool = S.tool === 'day' ? null : 'day'; render(false); };
     const b = mk('Start day', () => (mk0.end ? openForm() : markNow('start')));
@@ -1849,7 +1916,6 @@ function render(fit) {
     listEl.append(stopCard(s, i));
     addMarker(s, i);
     if (s.lat != null && !S.path.length) bounds.push([s.lat, s.lon]);
-    if (S.endDay && S.endDay.stop_id === s.id) listEl.append(endRow(S.endDay));
     const dr = S.drives.find(x => x.from_stop_id === s.id);
     if (dr) listEl.append(driveRow(dr));
   });

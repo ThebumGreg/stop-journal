@@ -55,12 +55,15 @@ def stop_type(row, site_kind=""):
         return site_kind
     return "job" if st == "Confirmed" or site_kind in ("client", "home") else ""
 
-# Work categories (the SOP's seven). The value is how the hours are billed: hourly (time and material),
-# project (tracked against a quote or migration) or non_billable. The technician only picks the category.
+# Work categories (the SOP's seven, plus Site survey). The value is how the hours are billed: hourly (time and
+# material), project (tracked against a quote or migration), non_billable, or "" for Site survey (a walk-through
+# before a quote: the office decides per job whether it is billed; added 2026-12-04, the user's decision).
+# The technician only picks the category.
 WORK_CATEGORIES = {
     "Quoted project": "project", "Time & Material": "hourly", "White-label migration": "project",
     "Internal operations": "non_billable", "Administrative": "non_billable",
     "Customer outreach": "non_billable", "Training": "non_billable",
+    "Site survey": "",
 }
 VISIT_RESULTS = {"complete": "Complete", "return": "Return visit needed",
                  "waiting_parts": "Waiting for parts", "waiting_customer": "Waiting for customer"}
@@ -80,6 +83,13 @@ def visit_code(v):
 def day_range(date, tz):
     d = datetime.fromisoformat(date).replace(tzinfo=ZoneInfo(tz))
     return int(d.timestamp()), int((d + timedelta(days=1)).timestamp()) - 1
+
+
+def now_if_today(cfg, date, now=None):
+    """The current time when `date` is today (detection keeps the last stop open), else None."""
+    now = now or int(time.time())
+    lo, hi = day_range(date, cfg.app_tz)
+    return now if lo <= now <= hi else None
 
 
 def parse_time(cfg, date, text):
@@ -136,7 +146,6 @@ def _resequence(conn, date):
 
 GAP_SPEED_MS = 11.2      # about 25 mph: used to estimate a drive the phone did not record
 GAP_MIN_DRIVE_S = 300
-HERE_NOW_S = 900         # a stop is 'here now' while its newest point is less than 15 minutes old
 
 
 def data_gap(conn, cfg, date, start, end):
@@ -146,6 +155,36 @@ def data_gap(conn, cfg, date, start, end):
     best = max(zip(times, times[1:]), key=lambda g: g[1] - g[0], default=None)
     if best and best[1] - best[0] > cfg.stop_max_gap_min * 60:
         return best
+    return None
+
+
+def stop_pos(conn, cfg, date, r):
+    """Where a stop was, for distances: its GPS position, or its saved place's when the stop has no GPS of its own
+    (added by hand, or its times were moved to when the phone sent nothing). Returns (lat, lon, from_place)."""
+    site = conn.execute("SELECT lat, lon FROM known_sites WHERE id=?", (r["known_site_id"],)).fetchone() \
+        if r["known_site_id"] else None
+    if site is None or site["lat"] is None:
+        return r["lat"], r["lon"], False
+    if r["lat"] is None or not kept_points(conn, cfg, date, r["arrive_utc"], r["depart_utc"]):
+        return site["lat"], site["lon"], True
+    return r["lat"], r["lon"], False
+
+
+def _straight_m(conn, cfg, date, a, b):
+    pa, pb = stop_pos(conn, cfg, date, a), stop_pos(conn, cfg, date, b)
+    if pa[0] is None or pb[0] is None:
+        return None
+    return haversine_m(pa[0], pa[1], pb[0], pb[1])
+
+
+def quiet_gap(conn, cfg, date, a, b):
+    """The phone went quiet at stop a and its departure was estimated (detect: quiet phone): the silence from the
+    last point at a to the first point after it, as (from_ts, to_ts), or None."""
+    pts = kept_points(conn, cfg, date, a["arrive_utc"], b["arrive_utc"])
+    at = [p["tst"] for p in pts if p["tst"] <= a["depart_utc"]]
+    after = [p["tst"] for p in pts if p["tst"] > a["depart_utc"]]
+    if at and after and a["depart_utc"] - at[-1] > cfg.stop_max_gap_min * 60:
+        return at[-1], after[0]
     return None
 
 
@@ -169,6 +208,7 @@ def _gap_estimate(conn, cfg, date, a, b, dep, arr, dist):
 
 
 CROW_FLIES_FACTOR = 1.25   # straight-line to road distance, only when a drive has no GPS points
+SHORT_GPS_FACTOR = 0.9     # GPS distance under this share of the straight line: points are missing, estimate instead
 
 
 def rebuild_drives(conn, cfg, date):
@@ -185,8 +225,10 @@ def rebuild_drives(conn, cfg, date):
         dist = _dist(conn, cfg, date, dep, arr)
         if not (d and d["edited"]):
             dep = _gap_estimate(conn, cfg, date, a, b, dep, arr, dist)
-        if not dist and a["lat"] is not None and b["lat"] is not None:
-            dist = haversine_m(a["lat"], a["lon"], b["lat"], b["lon"]) * CROW_FLIES_FACTOR  # no points: estimate
+        line = _straight_m(conn, cfg, date, a, b)
+        if line is not None and dist < line * SHORT_GPS_FACTOR:
+            # no points, or fewer than a straight line needs (the phone missed part of the trip): estimate
+            dist = line * CROW_FLIES_FACTOR
         if d:
             conn.execute("UPDATE drives SET seq=?, depart_utc=?, arrive_utc=?, "
                          "distance_m=? WHERE id=?", (seq, dep, arr, dist, d["id"]))
@@ -322,7 +364,7 @@ def _after_end(conn, cfg, date, arrive):
 
 
 def materialize(conn, cfg, date, kept, run_cfg):
-    items, _ = detect.detect(kept, run_cfg)
+    items, _ = detect.detect(kept, run_cfg, now=now_if_today(cfg, date))
     for it in items:
         if _after_end(conn, cfg, date, it["arrive"]):
             continue
@@ -339,7 +381,7 @@ def sync_new(conn, cfg, date, kept, run_cfg):
     going (you are on site) grow. Untouched Draft stops follow the detection exactly; a
     stop you edited or confirmed keeps its details and pin, and only grows in time
     unless you set its times yourself."""
-    items, _ = detect.detect(kept, run_cfg)
+    items, _ = detect.detect(kept, run_cfg, now=now_if_today(cfg, date))
     added = 0
     for it in items:
         ov = [s for s in _ordered(conn, date)
@@ -451,19 +493,33 @@ def set_mark(conn, cfg, date, which, time_text=None, clear=False, ts=None):
     return date
 
 
+def off_clock_edge(s):
+    """A stop that frames the work day from outside: Personal, Lunch or a Short break (not Gas or Traffic)."""
+    t = s["stop_type"] if "stop_type" in s.keys() else ""
+    return s["status"] in OFF_CLOCK or (s["status"] == "Traffic" and t == "break")
+
+
 def mark_from_stop(conn, cfg, sid, which):
-    """Make a stop the start or the end of the work day. Start = when you arrived there. End = when
-    you left it, or when you arrived if it is a Personal stop (home): the day ends once you are home."""
+    """Make a stop the start or the end of the work day. At a work stop (job, vendor, office, gas) the day
+    starts when you arrived and ends when you left. At a stop off the clock (Personal, Lunch, Short break:
+    home, breakfast) it is the other way round: the day starts when you LEFT it and ends when you ARRIVED, and a
+    Lunch or Short break stop becomes Personal (it is outside the work day)."""
     s = _stop(conn, sid)
     if which not in ("start", "end"):
         raise EditError("Choose start or end.")
-    ts = s["arrive_utc"] if which == "start" or s["status"] == "Personal" else s["depart_utc"]
+    off = off_clock_edge(s)
+    if which == "start":
+        ts = s["depart_utc"] if off else s["arrive_utc"]
+    else:
+        ts = s["arrive_utc"] if off else s["depart_utc"]
     date = s["date"]
     set_mark(conn, cfg, date, which, ts=ts)       # validates the order before anything else changes
     # everything outside the work day is Personal: stops before the start, stops after the end
     ordered = _ordered(conn, date)
     out = [o for o in ordered if o["id"] != sid and o["status"] != "Personal" and (
         o["arrive_utc"] < s["arrive_utc"] if which == "start" else o["arrive_utc"] > s["arrive_utc"])]
+    if off and s["status"] != "Personal":
+        out.append(s)
     if out:
         snapshot_day(conn, date, "Start day here" if which == "start" else "End day here")
         for o in out:
@@ -747,10 +803,11 @@ def patch_stop(conn, cfg, sid, f):
                 upd.get("category", s["category"] or ""), kind=upd.get("stop_type", s["stop_type"]))
         if s["status"] != "Confirmed" and not upd.get("work_category", s["work_category"]):
             hint = last_category(conn, s["id"], name, upd.get("known_site_id", s["known_site_id"]))
-            if not hint:     # a vendor stop (parts pickup) is internal work unless you say otherwise
+            if not hint:     # a vendor or office stop (parts pickup, office work) is internal unless you say otherwise
                 site = conn.execute("SELECT kind FROM known_sites WHERE id=?",
                                     (upd.get("known_site_id", s["known_site_id"]),)).fetchone()
-                if (site and site["kind"] == "vendor") or upd.get("stop_type", s["stop_type"]) == "vendor":
+                if ((site and site["kind"] in ("vendor", "office"))
+                        or upd.get("stop_type", s["stop_type"]) in ("vendor", "office")):
                     hint = "Internal operations"
             if hint:         # same business as before: start from the category used last time
                 upd["work_category"] = hint
@@ -791,7 +848,7 @@ def follow_gps(conn, cfg, sid):
         raise EditError("This stop's times came from a split or merge; type the departure instead.")
     date = s["date"]
     conn.execute("UPDATE stops SET depart_set=0 WHERE id=?", (sid,))
-    items, _ = detect.detect(kept_points(conn, cfg, date), cfg)
+    items, _ = detect.detect(kept_points(conn, cfg, date), cfg, now=now_if_today(cfg, date))
     best, best_o = None, 0
     for it in items:                               # the detected visit that overlaps this stop the most
         o = min(it["depart"], s["depart_utc"]) - max(it["arrive"], s["arrive_utc"])
@@ -966,7 +1023,7 @@ def save_place(conn, cfg, sid, f):
                  (name, site_id, f"place={kind}", sid))
     if kind in ("vendor", "office") and s["status"] in ("Draft", "Confirmed"):
         conn.execute("UPDATE stops SET stop_type=? WHERE id=?", (kind, sid))
-    if kind == "vendor" and not s["work_category"]:
+    if kind in ("vendor", "office") and not s["work_category"]:
         conn.execute("UPDATE stops SET work_category='Internal operations' WHERE id=?", (sid,))
     apply_places(conn, s["date"])
     _finish(conn, cfg, s["date"])
@@ -1011,12 +1068,29 @@ def _purchase_date(conn, stop_id):
 
 def patch_bought(conn, cfg, puid, f):
     sid = parts.patch_purchase(conn, puid, f)
+    if f.get("type"):
+        rec = None
+        if f["type"] == "tool" and sid is not None:   # the stop's receipt goes with each tool (only when there is one)
+            ids = [r["id"] for r in conn.execute("SELECT id FROM photos WHERE stop_id=? AND kind='receipt'", (sid,))]
+            rec = photo_store.get(conn, cfg.data_dir, ids[0]) if len(ids) == 1 else None
+        sid = parts.set_purchase_type(conn, cfg.data_dir, puid, f["type"], rec)
     conn.commit()
     return _purchase_date(conn, sid)
 
 
+def set_bought_for(conn, cfg, sid, f):
+    """Vendor stop: what the purchases were for ("Systems Source est 1011, stock"), passed to the agent as text."""
+    s = _stop(conn, sid)
+    v = " ".join(str(f.get("bought_for") or "").split())
+    if len(v) > 200:
+        raise EditError("Bought for is too long (200 characters at most).")
+    conn.execute("UPDATE stops SET bought_for=?, edited=1 WHERE id=?", (v or None, sid))
+    conn.commit()
+    return s["date"]
+
+
 def remove_bought(conn, cfg, puid):
-    sid = parts.remove_purchase(conn, puid)
+    sid = parts.remove_purchase(conn, puid, cfg.data_dir)
     conn.commit()
     return _purchase_date(conn, sid)
 
@@ -1146,6 +1220,55 @@ def same_site(a, b):
     return haversine_m(a["lat"], a["lon"], b["lat"], b["lon"]) <= SAME_SITE_M
 
 
+def start_stop(stops, marks):
+    """The stop the day started at: the one you were at when Start day was set (you left it then, or arrived at
+    it then), else the first stop after it."""
+    st = (marks or {}).get("start_ts")
+    if not st:
+        return None
+    at = [s for s in stops if s["arrive_ts"] - START_SLACK_S <= st <= s["depart_ts"] + START_SLACK_S]
+    if at:   # the stop whose start-day edge (left an off-clock stop, arrived at a work stop) is nearest
+        return min(at, key=lambda s: abs((s["depart_ts"] if s["status"] in OFF_CLOCK else s["arrive_ts"]) - st))
+    return next((s for s in stops if s["arrive_ts"] > st), None)
+
+
+def unnamed(s):
+    """A name for a stop with none, from its type: "Traffic (09:12)", "Short break (09:02)", "Stop (09:12)"."""
+    t = s.get("stop_type") or ""
+    label = {"traffic": "Traffic", "break": "Short break", "gas": "Fuel stop", "lunch": "Lunch",
+             "personal": "Personal stop"}.get(t) or ("Traffic" if s.get("status") == "Traffic" else "Stop")
+    return f"{label} ({s['arrive']})"
+
+
+def work_stops(stops):
+    """Stops that are work and need finishing: not Personal or Lunch, not Traffic / Short break (Gas is work),
+    not a short stop left in Draft."""
+    return [s for s in stops if s["kind"] == "stop" and s["status"] not in OFF_CLOCK
+            and not (s["status"] == "Traffic" and s.get("stop_type") != "gas")]
+
+
+def unfinished(s):
+    return bool(s["needs"]) or (s.get("stop_type") != "gas" and s["status"] != "Confirmed")
+
+
+def day_status(stops, marks):
+    """Day complete: Start day and End day are set and every work stop between them is finished."""
+    marks = marks or {}
+    st, en = marks.get("start_ts"), marks.get("end_ts")
+    inside = [s for s in work_stops(stops)
+              if (not st or s["depart_ts"] > st + START_SLACK_S) and (not en or s["arrive_ts"] <= en + END_SLACK_S)]
+    left = [s for s in inside if unfinished(s)]
+    reasons = []
+    if not st:
+        reasons.append("no Start day")
+    if not en:
+        reasons.append("no End day")
+    if left:
+        reasons.append(f"{len(left)} stop{'s' if len(left) > 1 else ''} not finished")
+    return {"complete": not reasons, "reasons": reasons, "next_id": left[0]["id"] if left else None,
+            "stops": len(inside), "finished": len(inside) - len(left)}
+
+
 def end_stop(stops, marks):
     """The stop the day ended at: the last one you had arrived at when End day was set."""
     end = (marks or {}).get("end_ts")
@@ -1184,6 +1307,8 @@ def drive_counts(stops, drives, marks=None):
         x, y = stops[a], stops[b]
         return _counts_as_work(x) and _counts_as_work(y) and not same_site(x, y)
 
+    st = marks.get("start_ts")
+    first_after_start = next((i for i, d in enumerate(drives) if st and d["arrive_ts"] > st), 0) if st else 0
     out = {}
     for i, d in enumerate(drives):
         frm, to = d["from_stop_id"] in personal, d["to_stop_id"] in personal
@@ -1192,7 +1317,10 @@ def drive_counts(stops, drives, marks=None):
             out[d["id"]] = lunch_between_jobs(d["from_stop_id"] if d["from_stop_id"] in lunch else d["to_stop_id"])
             continue
         # Start day tapped within START_SLACK_S of arriving means "started on arrival": no commute
-        if frm and not to and i == 0 and marks.get("start_ts") and marks["start_ts"] < d["arrive_ts"] - START_SLACK_S:
+        # the drive out of the Personal stop where the day started (home, breakfast) counts: Start day there is
+        # when you left. Earlier drives (before the start) never count.
+        if (frm and not to and marks.get("start_ts") and i == first_after_start
+                and marks["start_ts"] < d["arrive_ts"] - START_SLACK_S):
             ok = True
         if (to and not frm and last is not None and d["to_stop_id"] == last["id"]
                 and last["status"] == "Personal"):
@@ -1234,7 +1362,7 @@ def mileage(conn, cfg, stops, drives):
         return all(stops[k]["status"] == "Traffic" for k in range(i + 1, j))
 
     def name(i):
-        return stops[i]["business_name"] or f"Stop at {stops[i]['arrive']}"
+        return stops[i]["business_name"] or unnamed(stops[i])
 
     def road(a_pt, b_pt, fallback):
         if a_pt[0] is None or b_pt[0] is None:
@@ -1244,6 +1372,13 @@ def mileage(conn, cfg, stops, drives):
 
     pt = lambda s: (s["lat"], s["lon"])
     hpt = (home["lat"], home["lon"])
+
+    def short_gps(i, j):
+        """The phone's distance is shorter than a straight line between the stops: points are missing."""
+        a, b = stops[i], stops[j]
+        if a["lat"] is None or b["lat"] is None:
+            return a["lat"] is None or b["lat"] is None
+        return chain(i, j) < haversine_m(a["lat"], a["lon"], b["lat"], b["lon"]) * SHORT_GPS_FACTOR
     legs = []
 
     uid_of = {x["id"]: (x["uid"] if "uid" in x.keys() else None) for x in stops}
@@ -1262,7 +1397,7 @@ def mileage(conn, cfg, stops, drives):
     for i, j in zip(work, work[1:]):
         if same_site(stops[i], stops[j]):
             continue      # back at the same site (e.g. after lunch): no miles between
-        if only_traffic(i, j):
+        if only_traffic(i, j) and not short_gps(i, j):
             add(name(i), name(j), chain(i, j), "gps", stops[j]["id"])
         else:
             add(name(i), name(j), *road(pt(stops[i]), pt(stops[j]), chain(i, j)), to_id=stops[j]["id"])
@@ -1348,6 +1483,7 @@ def day_payload(conn, cfg, date, include_path=False):
         "parts": used.get(r["id"], []), "bought": bought.get(r["id"], []), "invoice_request": invoiced.get(r["uid"]), "follow_ups": fups.get(r["id"], []),
         "work_category": r["work_category"] or "", "ticket": r["ticket"] or "", "qbo_estimate": r["qbo_estimate"] or "",
         "ticket_action": r["ticket_action"] or "", "from_receipt": bool(r["from_receipt"]),
+        "bought_for": r["bought_for"] or "",
         # a visit after one that ended "return visit" / "waiting" is most likely the same job
         "ticket_action_default": "" if r["ticket_action"] or r["ticket"] or r["status"] in OFF_CLOCK + ("Traffic",) else (
             "continue" if previous_result(conn, r["id"], r["business_name"], r["known_site_id"], r["date"])
@@ -1379,15 +1515,23 @@ def day_payload(conn, cfg, date, include_path=False):
         "can_follow_gps": r["source"] == "detected" and not r["times_edited"] and bool(r["depart_set"]),
         "usual": parts.usual_for(conn, r) if r["status"] not in OFF_CLOCK + ("Traffic",) else [],
     } for r in _ordered(conn, date)]
+    for st, r in zip(stops, _ordered(conn, date)):     # no GPS of its own: placed at its saved place
+        lat, lon, from_place = stop_pos(conn, cfg, date, r)
+        st["pos_from_place"] = from_place
+        if from_place:
+            st["lat"], st["lon"] = lat, lon
     now = int(time.time())
     lo, hi = day_range(date, cfg.app_tz)
     pts = kept_points(conn, cfg, date) if lo <= now <= hi else []
     last_tst = pts[-1]["tst"] if pts else None
-    fresh = bool(last_tst and now - last_tst <= HERE_NOW_S)
+    # OwnTracks may send nothing while the phone sits still, so a quiet phone still counts as here (up to
+    # detect.QUIET_MAX_S), like the Home page's live card; a departure you set (Leaving now) ends it
+    fresh = bool(last_tst and now - last_tst <= detect.QUIET_MAX_S)
     for i, st in enumerate(stops):
-        # still on site: the newest point is recent and sits inside this (the last) stop
+        # still on site: the newest point sits inside this (the last) stop
         st["here_now"] = bool(fresh and i == len(stops) - 1 and st["depart_ts"] >= last_tst - 300
-                              and st["arrive_ts"] <= last_tst)
+                              and st["arrive_ts"] <= last_tst
+                              and not (st["depart_pinned"] and st["depart_ts"] < now - 120))
     drives = [{
         "id": r["id"], "from_stop_id": r["from_stop_id"], "to_stop_id": r["to_stop_id"],
         "depart": fmt_time(cfg, r["depart_utc"]), "arrive": fmt_time(cfg, r["arrive_utc"]),
@@ -1400,7 +1544,7 @@ def day_payload(conn, cfg, date, include_path=False):
     by_id = {r["id"]: r for r in _ordered(conn, date)}
     for d in drives:
         a, b = by_id.get(d["from_stop_id"]), by_id.get(d["to_stop_id"])
-        gap = data_gap(conn, cfg, date, a["depart_utc"], b["arrive_utc"]) if a and b else None
+        gap = (data_gap(conn, cfg, date, a["depart_utc"], b["arrive_utc"]) or quiet_gap(conn, cfg, date, a, b)) if a and b else None
         d["gap"] = {"from": fmt_time(cfg, gap[0]), "to": fmt_time(cfg, gap[1]),
                     "minutes": round((gap[1] - gap[0]) / 60)} if gap else None
         d["estimated"] = bool(gap and not d["edited"] and not _times_typed(a, b))
@@ -1415,6 +1559,7 @@ def day_payload(conn, cfg, date, include_path=False):
     out = {"date": date, "tz": cfg.app_tz, "auto_sync_min": cfg.auto_sync_min, "stops": stops, "drives": drives,
            "totals": tot, "undo": undo_available(conn, date),
            "marks": marks, "mileage": mil, "end_day": end_info(conn, cfg, stops, marks, mil),
+           "start_stop_id": (start_stop(stops, marks) or {}).get("id"), "day_status": day_status(stops, marks),
            "followup_owners": [v[0] for v in _owners(cfg).values()]}
     out["calendar"], out["calendar_error"] = calendar_for_day(cfg, date, stops, now)
     if out["calendar"] and not out["calendar_error"]:

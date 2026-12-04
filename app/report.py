@@ -49,6 +49,34 @@ def _part(p):
 TICKET_ACTIONS = {"continue": "continue", "new": "create", "unsure": "find"}
 
 
+def _same_job(out_stops):
+    """A later stop the same day with the same QuickBooks estimate, or at the same business with the same category,
+    is the same job as the first one: it follows that stop's ticket (one ticket for both, never a second one)."""
+    first = {}
+    for o in out_stops:
+        if o["ticket_action"] == "none":
+            continue
+        name = (o["business_name"] or "").strip().lower()
+        keys = [("est", o["qbo_estimate"])] if o["qbo_estimate"] else []
+        if name and o["category"]:
+            keys.append(("biz", name, o["category"]))
+        hit = next((k for k in keys if k in first), None)
+        if hit is None:
+            for k in keys:
+                first[k] = o
+            continue
+        f = first[hit]
+        if o["hubspot_ticket"] and o["hubspot_ticket"] != f["hubspot_ticket"]:
+            continue                       # typed a different ticket: a different job
+        if hit[0] == "biz" and o["ticket_action"] == "create":
+            continue                       # same customer, but you said it is a new job
+        o["same_job_as_stop"] = f["stop_number"]
+        if not o["hubspot_ticket"]:
+            o["hubspot_ticket"], o["ticket_action"] = f["hubspot_ticket"], f["ticket_action"]
+            if f["ticket_action"] == "create":
+                o["ticket_action"] = "continue"   # the ticket stop 1 creates
+
+
 def _ticket_action(s):
     """What the agent should do about the HubSpot ticket: use (an ID is given), continue (find the open ticket for this
     company), create (new job: make a ticket), find (one open ticket: use it; none: create one and flag it)."""
@@ -84,6 +112,13 @@ def _line_total(p):
 
 
 NO_CATEGORY = "No category"
+INTERNAL = "Internal operations"
+
+
+def internal_stop(s):
+    """An office or vendor stop (office work, parts pickup): internal unless the technician picked a category, and
+    no HubSpot ticket is needed unless one was typed."""
+    return s.get("stop_type") in ("office", "vendor") or s.get("site_kind") in ("office", "vendor")
 PLACE_TYPE = {"home": "Home", "office": "Office", "vendor": "Vendor", "client": "Client"}
 
 
@@ -93,7 +128,7 @@ def _timesheet(stops, drives, lunch_paid=True):
     two work stops (home before and after the day) are not listed. A lunch or break with no counted drives around it
     covers the whole gap (leave the last site, arrive at the next), so a trip back to the same site is one row."""
     def name(s):
-        return {"Personal": "Home", "Lunch": "Lunch"}.get(s["status"]) or s["business_name"] or f"Stop at {s['arrive']}"
+        return {"Personal": "Home", "Lunch": "Lunch"}.get(s["status"]) or s["business_name"] or service.unnamed(s)
 
     by_id = {s["id"]: s for s in stops}
     by_from = {d["from_stop_id"]: d for d in drives}
@@ -184,6 +219,20 @@ def build_day(payload, cfg, keep_src=False):
             prev = d0["from_stop_id"]
         return minutes
 
+    def chain_start(d):
+        """When the counted minutes of chain_minutes begin, if that is part-way along the trip (the trip passed a
+        traffic / break stop and the drive before it did not count), else ''."""
+        prev, start, seen = d["from_stop_id"], d["depart"], set()
+        while status.get(prev) in ("Lunch", "Traffic") and prev not in seen:
+            seen.add(prev)
+            d0 = drive_into.get(prev)
+            if not d0:
+                return ""
+            if not d0.get("counts"):
+                return start
+            start, prev = d0["depart"], d0["from_stop_id"]
+        return ""
+
     end_day = payload.get("end_day")
     end_id = end_day["stop_id"] if end_day else None
     leg_into = {lg["to_id"]: lg for lg in ((payload.get("mileage") or {}).get("legs") or []) if lg.get("to_id")}
@@ -252,13 +301,14 @@ def build_day(payload, cfg, keep_src=False):
             minutes = chain_minutes(d) if counted else None    # lunch / fuel / break between jobs: the whole trip
             drive = {"minutes": minutes, "miles_approx": leg["miles"], "miles_method": leg.get("method", ""),
                      "from": leg["from"], "from_type": "Home" if leg["from"] == "Home" else prev_type,
+                     "minutes_counted_from": chain_start(d) if counted else "",
                      "notes": d["notes"] if d else "", **_gap_fields(d, counted)}
         elif counted:
             drive = {"minutes": chain_minutes(d), "miles_approx": d["miles_approx"], "miles_method": "gps",
                      "from": "", "from_type": "",
                      "notes": d["notes"], **_gap_fields(d, counted)}
         used, consumed, spent = _split_parts(s["parts"])
-        cat = s["work_category"]
+        cat = s["work_category"] or (INTERNAL if internal_stop(s) else "")
         prev_type = PLACE_TYPE.get(s.get("site_kind"), "Client")
         out_stops.append({
             "stop_number": len(out_stops) + 1,
@@ -267,6 +317,7 @@ def build_day(payload, cfg, keep_src=False):
             "business_name": s["business_name"], "address": s["address"],
             "place_type": _place_type(s["category"]),
             "latitude": s["lat"], "longitude": s["lon"],
+            "position_from_place": bool(s.get("pos_from_place")),
             "arrival": s["arrive"], "departure": s["depart"],
             "arrival_iso": iso(s["arrive_ts"]), "departure_iso": iso(s["depart_ts"]),
             "time_on_site_minutes": s["minutes"],
@@ -278,7 +329,9 @@ def build_day(payload, cfg, keep_src=False):
             "billing": service.WORK_CATEGORIES.get(cat, ""),
             "job_reference": s["ticket"],
             "hubspot_ticket": (s["ticket"] or "").strip().lstrip("#").strip(),
-            "ticket_action": _ticket_action(s),
+            "ticket_action": "none" if internal_stop(s) and not (s.get("ticket") or "").strip()
+                             and service.WORK_CATEGORIES.get(cat) in ("non_billable", None) else _ticket_action(s),
+            "same_job_as_stop": None,
             "qbo_estimate": s.get("qbo_estimate") or "",
             "visit_result": service.VISIT_RESULTS.get(service.visit_code(s["visit_result"]), ""),
             "work_performed": s["notes"],
@@ -286,7 +339,8 @@ def build_day(payload, cfg, keep_src=False):
             "consumables_used": consumed,
             "expenses": spent,
             "bought_here": [{"name": b["name"], "part_number": b["sku"], "quantity": b["qty"], "unit": b["unit"],
-                             "paid": b["paid"]} for b in s.get("bought") or []],
+                             "paid": b["paid"], "type": b.get("type") or "part"} for b in s.get("bought") or []],
+            "bought_for": s.get("bought_for") or "",
             "follow_ups": [{"what": f["text"], "owner": f["owner"],
                             "owner_email": owners.get((f["owner"] or "").strip().lower(), ("", ""))[1],
                             "due": f["due"], "follow_up_id": f.get("id")}
@@ -300,6 +354,7 @@ def build_day(payload, cfg, keep_src=False):
         })
         pic_from.append((f"Stop {len(out_stops)}, {s['business_name'] or 'no name'}, {s['arrive']}",
                          f"stop-{len(out_stops)}-{_slug(s['business_name'])}", s.get("photos") or []))
+    _same_job(out_stops)
     drive_min = sum(s["drive_from_previous_stop"]["minutes"] or 0 for s in out_stops if s["drive_from_previous_stop"])
     miles = sum(s["drive_from_previous_stop"]["miles_approx"] for s in out_stops if s["drive_from_previous_stop"])
     traffic = sum(s["minutes"] for s in stops if s["status"] == "Traffic")
@@ -349,7 +404,13 @@ def build_day(payload, cfg, keep_src=False):
             "day_start": marks.get("start", ""), "day_end": marks.get("end", ""),
             "summary": {"on_site_minutes": sum(s["time_on_site_minutes"] for s in out_stops),
                         "billable_on_site_minutes": sum(s["time_on_site_minutes"] for s in out_stops
-                                                        if s["billing"] != "non_billable"),
+                                                        if s["billing"] in ("hourly", "project")),
+                        "hourly_on_site_minutes": sum(s["time_on_site_minutes"] for s in out_stops
+                                                      if s["billing"] == "hourly"),
+                        "project_on_site_minutes": sum(s["time_on_site_minutes"] for s in out_stops
+                                                       if s["billing"] == "project"),
+                        "no_category_on_site_minutes": sum(s["time_on_site_minutes"] for s in out_stops
+                                                           if not s["category"]),
                         "drive_minutes": drive_min, "traffic_minutes": traffic,
                         "fuel_stop_minutes": fuel_stop_min, "short_break_minutes": short_break_min,
                         "lunch_minutes": lunch_min, "break_minutes_unpaid": break_min,
@@ -383,7 +444,7 @@ def records_to_update(days, technician=None):
                          "arrival": s["arrival"], "departure": s["departure"],
                          "category": s["category"], "job_reference": s["job_reference"],
                          "hubspot_ticket": s["hubspot_ticket"], "qbo_estimate": s["qbo_estimate"],
-                         "ticket_action": s["ticket_action"],
+                         "ticket_action": s["ticket_action"], "same_job_as_stop": s.get("same_job_as_stop"),
                          "work_performed": s["work_performed"],
                          "parts_used": [_line_text(p) for p in s["parts_used"]],
                          "hubspot_company_id": s["hubspot_company_id"],
@@ -396,7 +457,9 @@ def records_to_update(days, technician=None):
                                       for p in s.get("expenses") or []],
                          "bought_here": [f"{b['quantity']:g} x {b['name']}" + (f" ({b['part_number']})" if b["part_number"] else "")
                                          + (f" ${b['paid']:.2f}" if b.get("paid") is not None else "")
+                                         + (" [tool]" if b.get("type") == "tool" else " [consumable]" if b.get("type") == "consumable" else "")
                                          for b in s.get("bought_here") or []],
+                         "bought_for": s.get("bought_for") or "",
                          "photo_attachments": [att[i] for i in s.get("photos") or [] if i in att]})
     return rows
 

@@ -986,6 +986,10 @@ def create_app(cfg=None, client=None, provider=None, start_background=None):
     def purchase_delete(puid):
         return mutate(service.remove_bought, puid)
 
+    @app.post("/api/stops/<int:sid>/bought-for")
+    def stop_bought_for(sid):
+        return mutate(service.set_bought_for, sid, request.get_json(silent=True) or {})
+
     @app.post("/api/stop-parts/<int:spid>/to-bought")
     def stop_part_to_bought(spid):
         return mutate(service.stop_part_to_bought, spid)

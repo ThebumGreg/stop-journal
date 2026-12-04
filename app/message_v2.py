@@ -112,6 +112,9 @@ def customer(name, address_text, lat, lon, hubspot_id="", site=None, contact="",
             "site_contact": contact or ""}
 
 
+V1_CHOICE = {"continue": "continue", "create": "new", "find": "unsure", "none": "none"}
+
+
 def job(category, ticket, ticket_choice, qbo_estimate, calendar_ticket=""):
     """Job object. The ticket: a real ID typed on the stop, else a real ID on the matched calendar appointment (the
     same value the late notice sends); a short number goes to tech_typed_reference."""
@@ -119,7 +122,7 @@ def job(category, ticket, ticket_choice, qbo_estimate, calendar_ticket=""):
     if not real:
         cal_real, cal_typed = ticket_fields(calendar_ticket)
         real, typed = (cal_real, typed) if cal_real else ("", typed or cal_typed)
-    action = "use" if real else report.TICKET_ACTIONS.get(ticket_choice or "", "find")
+    action = "use" if real else "none" if ticket_choice == "none" else report.TICKET_ACTIONS.get(ticket_choice or "", "find")
     return {"category": category or "", "billing": service.WORK_CATEGORIES.get(category or "", ""),
             "hubspot_ticket_id": real, "ticket_action": action, "qbo_estimate_number": (qbo_estimate or "").strip(),
             "tech_typed_reference": typed}
@@ -170,7 +173,7 @@ def place_type(src):
     return src.get("stop_type") if src.get("stop_type") in ("vendor", "office") else "client"
 
 
-def stop(v1, src, date, tz, sites, from_uid, lunch_paid, omit):
+def stop(v1, src, date, tz, sites, from_uid, lunch_paid, omit, same_job=None):
     """The Stop object from a format-1 stop (`build_day(keep_src=True)`) and its source (`_src`)."""
     coords = "coordinates" not in omit
     dv = v1["drive_from_previous_stop"]
@@ -188,8 +191,11 @@ def stop(v1, src, date, tz, sites, from_uid, lunch_paid, omit):
         "calendar_event_uid": cal_uid,
         "customer": customer(src["business_name"], src["address"], src["lat"], src["lon"], src["hubspot_company_id"],
                              sites.get(src.get("known_site_id")), cal_contact or "", coords),
-        "job": job(v1["category"], src.get("ticket"), src.get("ticket_action") or src.get("ticket_action_default"),
-                   v1["qbo_estimate"], cal_ticket or ""),
+        "job": dict(job(v1["category"], src.get("ticket") or v1["hubspot_ticket"],
+                        V1_CHOICE.get(v1["ticket_action"]) if v1["ticket_action"] == "none" or v1.get("same_job_as_stop")
+                        else src.get("ticket_action") or src.get("ticket_action_default"),
+                        v1["qbo_estimate"], cal_ticket or ""),
+                    same_job_as_stop_uid=(same_job or {}).get(v1.get("same_job_as_stop"), "")),
         "arrival": iso(src["arrive_ts"], tz), "departure": iso(src["depart_ts"], tz),
         "time_on_site_minutes": v1["time_on_site_minutes"],
         "breaks": [{"kind": "lunch" if g["kind"] == "Lunch" else "personal", "start": iso(g["from_ts"], tz),
@@ -236,7 +242,8 @@ def day(conn, cfg, payload, sites, omit):
     d = report.build_day(payload, cfg, keep_src=True)
     lunch_paid = getattr(cfg, "lunch_paid", "on") != "off"
     from_uid = _from_uids(payload)
-    stops = [stop(s, s["_src"], payload["date"], tz, sites, from_uid.get(s["stop_uid"]), lunch_paid, omit)
+    num_uid = {s["stop_number"]: s["stop_uid"] for s in d["stops"]}
+    stops = [stop(s, s["_src"], payload["date"], tz, sites, from_uid.get(s["stop_uid"]), lunch_paid, omit, num_uid)
              for s in d["stops"]]
     owner = {}                                       # photo id -> the stop it belongs to in this report
     for s in d["stops"]:

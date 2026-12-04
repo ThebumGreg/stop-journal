@@ -9,7 +9,7 @@
   },
   "date": "2026-11-18",
   "report_key": "2026-11-18",
-  "stop_uid": "8284a692-1c1a-466e-a937-19ece0fa4c3e",
+  "stop_uid": "f4984502-514b-4d34-a730-a06ef3659bdb",
   "stop_number": 1,
   "customer": {
     "business_name": "Sample Dental Office",
@@ -37,6 +37,7 @@
     "miles_method": "gps",
     "from": "Home",
     "from_type": "Home",
+    "minutes_counted_from": "",
     "notes": "",
     "estimated": false,
     "minutes_estimated": false,
@@ -96,6 +97,6 @@
     }
   ],
   "request_version": 1,
-  "sent_at": "2026-11-24T12:41-08:00",
+  "sent_at": "2026-12-04T11:10-08:00",
   "invoice_to_email": ""
 }

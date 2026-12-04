@@ -5,7 +5,7 @@ Dates: 2026-11-18
 Technician: Sample Technician <tech@work.example>
 Message format: 2
 Revision: 1
-Message ID: f1c2b6b3-7d9f-4263-bd52-dfa9b44beeb6
+Message ID: ddd15ff5-ec34-4216-a034-8a3cd4813f57
 Confirmed stops: 3
 Attached: jobhub-daily-summary-2026-11-18-r1.json (the data); jobhub-daily-summary-2026-11-18-r1.pdf; 2 receipt/photo pictures
 
@@ -16,4 +16,4 @@ Stops:
 
 Sent by JobHub after the technician checked the day. The JSON attachment holds every field. The PDF is the same report for people.
 
-[attachment file names: jobhub-daily-summary-2026-11-18-r1.json; jobhub-daily-summary-2026-11-18-r1.pdf; photo-bb1f18dd-63af-4247-9970-280079d49a88.jpg; photo-012d4541-2990-4539-8861-738fc0a5a8c0.jpg]
+[attachment file names: jobhub-daily-summary-2026-11-18-r1.json; jobhub-daily-summary-2026-11-18-r1.pdf; photo-dbb8a15b-4216-4251-bafe-7c46af788bf0.jpg; photo-1945ecb0-4651-4a9a-b04b-fd21b1b2ca3e.jpg]
