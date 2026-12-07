@@ -132,7 +132,9 @@ B. Built 2026-12-04 (round 3, user approved changing format 2 content, keys kept
    in its own section, no How to read. User to test: checklist 16.
    Built 2026-12-04 (later): the PDF is drawn from the exported JSON, format 1 or 2 picked on the Reports page (formats
    unchanged); range reports skip days with no stops, a date row per day in Records, wider ticket and Part # columns.
-   User to test: checklist 15. Open: Nov 25 drive estimated from 11:26 though he left at 11:18 (waiting on debug data).
+   User to test: checklist 15. Built 2026-12-04 (later): a data hole later in a drive keeps the departure (Nov 25 now
+   11:18, was 11:26), stop drive minutes include traffic, miles method estimate on a half-recorded drive,
+   minutes follow the clock, V2 hides 0 billable. User to test: checklist 17.
    Built 2026-12-04 (the user's review of the day page and six reports): quiet-phone stops, Start day at an off-clock
    stop = when you left, Start/End tags on stops, Day complete badge, office stops Internal operations with no ticket,
    billable split hourly/project, same job twice a day, Site survey category, Bought here Part/Consumable/Tool and Bought

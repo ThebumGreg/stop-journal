@@ -126,7 +126,9 @@ def _stop(n, s, st, num_of):
 
 def _summary(day):
     t = day["totals"]
-    rows = [("On-site time", _hm(t["on_site_minutes"])), ("Billable on-site time", _hm(t["billable_on_site_minutes"]))]
+    rows = [("On-site time", _hm(t["on_site_minutes"]))]
+    if t["billable_on_site_minutes"]:                # 0 min is not shown (as in format 1)
+        rows.append(("Billable on-site time", _hm(t["billable_on_site_minutes"])))
     if t["lunch_minutes"]:
         rows.append(("Lunch (paid, not billed)" if t["lunch_paid"] else "Lunch (unpaid)", _hm(t["lunch_minutes"])))
     rows.append(("Drive time", _hm(t["drive_minutes"])))
