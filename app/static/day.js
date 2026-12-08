@@ -1348,7 +1348,15 @@ function showInvoicePreview(pv, s, d, err) {
   const tick = (label, on) => { const l = el('label', 'chk'); const c = el('input'); c.type = 'checkbox'; c.checked = on; l.append(c, ' ' + label); ticks.append(l); return c; };
   const pdfT = tick('PDF', true), picT = tick('Photos (' + r.photos.length + ')', r.photos.length > 0);
   if (!r.photos.length) picT.disabled = true;
-  pv.append(el('div', 'm', 'The JSON is always attached.'), ticks);
+  // JSON format: 2 unless you pick 1 here (the user's ask, 2026-12-07); the PDF is drawn from that JSON
+  const fmt = el('select');
+  [['2', 'Format 2'], ['1', 'Format 1']].forEach(([v, t]) => { const o = el('option', null, t); o.value = v; fmt.append(o); });
+  let saved = '2';
+  try { saved = localStorage.getItem('invoice_format') || '2'; } catch (e) { /* private mode */ }
+  fmt.value = saved === '1' ? '1' : '2';
+  fmt.onchange = () => { try { localStorage.setItem('invoice_format', fmt.value); } catch (e) { /* private mode */ } };
+  pv.append(el('div', 'm', 'The JSON is always attached.'), ticks,
+            labeled('JSON format (the PDF is built from this JSON)', fmt));
   // the billing email the customer gives on site (optional): remembered for this place and filled in next time
   const bill = el('input'); bill.type = 'email'; bill.value = d.billing_email || ''; bill.placeholder = 'optional';
   bill.autocapitalize = 'off'; bill.autocomplete = 'off'; bill.spellcheck = false;
@@ -1361,7 +1369,7 @@ function showInvoicePreview(pv, s, d, err) {
   send.onclick = () => {
     send.disabled = true; send.textContent = 'Sending…';
     run(() => api('POST', '/api/stops/' + s.id + '/invoice-request',
-                  {pdf: pdfT.checked, photos: picT.checked, invoice_to_email: bill.value.trim()}), err,
+                  {pdf: pdfT.checked, photos: picT.checked, invoice_to_email: bill.value.trim(), format: fmt.value}), err,
         () => { jl('info', 'invoice request sent'); }).finally(() => { send.disabled = false; });
   };
   pv.append(send, cancel, el('div', 'hint', 'Labor is sent as time on site; your agent applies the rates, creates the invoice and handles payment.'));

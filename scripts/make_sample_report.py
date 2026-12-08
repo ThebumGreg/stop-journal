@@ -150,7 +150,7 @@ def build(data_dir, v2=False):
         clock.time = lambda: at(ON_SITE_SEND)          # still at the dental office: labor runs to the moment of sending
         try:
             ok(c.post(f"/api/stops/{sid}/invoice-request",
-                      json={"pdf": False, "photos": False, "invoice_to_email": "billing@dental.example"}))
+                      json={"pdf": True, "photos": False, "invoice_to_email": "billing@dental.example", "format": "2"}))
         finally:
             clock.time = real
         rec.points = points                            # the rest of the day comes in
@@ -239,6 +239,7 @@ def write_v2(out):
             c, cfg = build(tmp, v2=True)
             inv = SENT.pop(0)
             fn = save(out, "invoice-request-sample.json", inv, ".json")
+            save(out, "invoice-request-sample.pdf", inv, ".pdf")        # drawn from that JSON (app/pdf_v2.py)
             open(os.path.join(out, "invoice-request-body.txt"), "w").write(
                 body_text(inv) + f"\n[attachment file name: {fn}]\n")
             ok(c.post(f"/api/export/email?from={D}", json={"json": True, "pdf": True, "photos": True}))

@@ -19,7 +19,7 @@ made-up day, with the clinic visit booked as a calendar appointment and real-loo
 
 | File | What it is |
 |---|---|
-| `v2/invoice-request-sample.json` + `-body.txt` | Invoice request for the Time & Material stop, **sent while still on site** at 10:22 (`still_on_site` true, 142 min). The parking is billed, so its receipt is attached. |
+| `v2/invoice-request-sample.json` + `.pdf` + `-body.txt` | Invoice request for the Time & Material stop, **sent while still on site** at 10:22 (`still_on_site` true, 142 min). The parking is billed, so its receipt is attached. The PDF is drawn from that JSON (since 2026-12-07). |
 | `v2/daily-summary-sample.json` + `-body.txt` | Daily summary, revision 1, sent after the day. The dental stop now ends 10:30:30 (150 min) and carries `invoice_request` (10:22, 142 min): the difference to flag. JSON, PDF and 2 pictures attached. |
 | `v2/daily-summary-sample.pdf` | The PDF attached to it, drawn only from that format 2 JSON: what is not in the JSON is not on the PDF. |
 | `v2/daily-summary-r2-sample.json` + `-body.txt` | The same day, revision 2 ("(update 2)", `supersedes` = revision 1): the supply house stop was deleted, the clinic's cable changed 60 → 80 ft (same `line_uid`) and its jacks were removed. |

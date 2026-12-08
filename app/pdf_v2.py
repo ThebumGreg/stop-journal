@@ -227,7 +227,10 @@ def _timesheet(day, st, multi):
 
 
 def _pictures(msg, st, load):
-    items = [p for d in msg["days"] for p in d["photos"]]
+    return _picture_list([p for d in msg["days"] for p in d["photos"]], st, load)
+
+
+def _picture_list(items, st, load):
     if not items:
         return []
     out = [Paragraph("Receipts and photos", st["h1"])]
@@ -303,5 +306,49 @@ def render(msg, load_attachment=None):
         story.extend(_mileage(day, st, False))
         story.extend(_timesheet(day, st, False))
     story.extend(_pictures(msg, st, load_attachment))
+    doc.build(story, onFirstPage=footer, onLaterPages=footer)
+    return buf.getvalue()
+
+
+def render_invoice_request(msg, load_attachment=None):
+    """msg: a format 2 invoice request (invoice_request.build_v2), after its photos' `attached` flags are set.
+    Every value is read from that JSON, as for the daily summary. Pictures are drawn only when attached to the email."""
+    _fonts()
+    st = _styles()
+    buf = io.BytesIO()
+    s = msg["stop"]
+
+    def footer(canvas, doc):
+        canvas.saveState()
+        canvas.setFont("JH", 7.5)
+        canvas.setFillColor(colors.grey)
+        canvas.drawString(0.75 * inch, 0.5 * inch, f"JobHub invoice request, schema version {msg['schema_version']}, "
+                                                   f"revision {msg['revision']}")
+        canvas.drawRightString(letter[0] - 0.75 * inch, 0.5 * inch, f"Page {doc.page}")
+        canvas.restoreState()
+
+    doc = SimpleDocTemplate(buf, pagesize=letter, leftMargin=0.75 * inch, rightMargin=0.75 * inch, topMargin=0.7 * inch,
+                            bottomMargin=0.8 * inch, title="JobHub invoice request", author="JobHub")
+    head = [("Date", datetime.fromisoformat(s["date"]).strftime("%A, %Y-%m-%d")),
+            ("Message format", f"{msg['schema_version']} ({msg['type']})"),
+            ("Times", f"24-hour local time ({msg['timezone']})"),
+            ("Revision", str(msg["revision"]) + ("" if not msg["supersedes"] else " (replaces the earlier request for this stop)")),
+            ("Sent", _t(msg["sent_at"]))]
+    tech = msg.get("technician") or {}
+    if tech.get("name") or tech.get("email"):
+        head.append(("Technician", " ".join(x for x in (tech.get("name"), f"({tech['email']})" if tech.get("email") else "") if x)))
+    head += [("Labor billed through", _t(msg["billed_through"]) + (", still on site when sent" if msg["still_on_site"] else "")),
+             ("Customer billing email", msg["invoice_to_email"] or "not given")]
+    story = [Paragraph("JobHub Invoice Request", st["title"]), Spacer(1, 6), _kv(head, st, label_w=2.2 * inch)]
+    story.extend(_stop(1, s, st, {})[1:])          # the stop block without its "Stop 1" heading
+    if msg.get("removed_line_uids"):
+        story += [Spacer(1, 6), _p("Lines on the earlier request that are no longer on this stop (remove them): "
+                                   + ", ".join(msg["removed_line_uids"]), st["small"])]
+    story += [Spacer(1, 8), _p("Labor is documented as time on site; apply the company's labor rates and rules. A later "
+                               "daily summary lists this stop again with invoice_request set: do not invoice it twice.",
+                               st["small"])]
+    attached = [p for p in msg["photos"] if p["attached"]]
+    story.extend(_picture_list(msg["photos"], st, lambda name: load_attachment(name) if load_attachment and
+                               name in {p["attachment"] for p in attached} else None))
     doc.build(story, onFirstPage=footer, onLaterPages=footer)
     return buf.getvalue()

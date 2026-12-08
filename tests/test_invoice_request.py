@@ -123,3 +123,43 @@ def test_still_on_site_bills_through_now(tmp_path, monkeypatch):
     req2, _, _ = invoice_request.build(conn, cfg, s["id"], later)
     assert req2["labor"]["still_on_site"] is False and full == req2["labor"]["time_on_site_minutes"] + 5
     assert any("company ID" in w for w in warn)
+
+
+def _pdf_text(data):
+    import io
+    import re
+    from pypdf import PdfReader
+    return re.sub(r"\s+", " ", " ".join(p.extract_text() for p in PdfReader(io.BytesIO(data)).pages))
+
+
+def _att(m, ext):
+    p = next(p for p in m.iter_attachments() if p.get_filename().endswith(ext))
+    d = p.get_content()
+    return p.get_filename(), d if isinstance(d, bytes) else d.encode()
+
+
+def test_format_picked_on_the_screen_and_the_pdf_drawn_from_that_json(sample):
+    """The user's ask (2026-12-07): Send for invoice in format 2, with the PDF built from the JSON that is sent."""
+    c, sent = sample
+    s = tm_stop(c)
+    r = c.post(f"/api/stops/{s['id']}/invoice-request", json={"pdf": True, "photos": True, "format": "2"})
+    assert r.status_code == 200, r.json
+    _, data = _att(sent[0], ".json")
+    msg = json.loads(data)
+    assert msg["schema_version"] == "2" and msg["type"] == "invoice_request"
+    name, pdf_bytes = _att(sent[0], ".pdf")
+    assert name.endswith("-r1.pdf")
+    text = _pdf_text(pdf_bytes)
+    assert "schema version 2" in text and "Message format 2 (invoice_request)" in text
+    st = msg["stop"]
+    assert st["customer"]["business_name"] in text and st["customer"]["qbo_customer_id"] in text   # format 2 only
+    for ln in st["lines"]:
+        assert ln["name"].split()[0] in text
+    for p in msg["photos"]:
+        assert p["attachment"] in text and p["attached"] is True
+    assert "(attached to this email)" in text
+    # format 1 still works when picked, and its PDF says format 1
+    c.post(f"/api/stops/{s['id']}/invoice-request", json={"pdf": True, "format": "1"})
+    assert json.loads(_att(sent[1], ".json")[1])["schema_version"] == "1"
+    assert "schema version 1" in _pdf_text(_att(sent[1], ".pdf")[1])
+    assert c.post(f"/api/stops/{s['id']}/invoice-request", json={"format": "3"}).status_code == 400

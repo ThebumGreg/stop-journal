@@ -762,8 +762,10 @@ def create_app(cfg=None, client=None, provider=None, start_background=None):
             load = lambda pid: photos.get(conn, cfg.data_dir, pid)
             try:
                 invoice_request.send(conn, cfg, sid, {**{k: bool(b.get(k)) for k in ("pdf", "photos")},
-                                                      "invoice_to_email": str(b.get("invoice_to_email") or "")},
-                                     lambda req, pics: pdf.render_invoice_request(req, pics, load), load)
+                                                      "invoice_to_email": str(b.get("invoice_to_email") or ""),
+                                                      "format": str(b.get("format") or "")},
+                                     lambda obj, fmt, pics, by_name: pdf_v2.render_invoice_request(obj, by_name)
+                                     if fmt == "2" else pdf.render_invoice_request(obj, pics, load), load)
             except mailer.MailError as e:
                 raise service.EditError(str(e))
             return payload(conn, cfg, conn.execute("SELECT date FROM stops WHERE id=?", (sid,)).fetchone()["date"])
