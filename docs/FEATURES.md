@@ -999,3 +999,13 @@ Replaces Pushover over time. `app/webpush.py`, `app/notify.py`, `app/static/sw.j
 - **Minutes follow the clock** (`service.clock_minutes`): stop, drive and timesheet minutes are the difference of the
   shown HH:MM times (08:56 to 09:00 is 4), so back-to-back rows add up to the span. Totals can move by a minute.
 - **Format 2 PDF** hides "Billable on-site time" when it is 0 (as format 1 does).
+
+## Send for invoice in format 2, PDF from the JSON (built 2026-12-07, the user's ask)
+- The Send for invoice screen has a **JSON format** picker, Format 2 unless you pick 1 (remembered in the browser,
+  `localStorage invoice_format`); it posts `format` and `invoice_request.send` uses it (else the Message format setting).
+- The invoice PDF is drawn from the JSON that is attached: format 1 `pdf.render_invoice_request`, format 2
+  `pdf_v2.render_invoice_request` (the stop block of the daily PDF, the request header, removed lines, and the pictures
+  with "(attached to this email)"; drawn again after the `attached` flags are set). Sample: `v2/invoice-request-sample.pdf`.
+- The Message format setting (Settings → App settings → Work AI agent) now covers the daily summary email (unless a
+  format is picked on the Reports page) and the late notice.
+

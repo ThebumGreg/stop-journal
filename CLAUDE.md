@@ -135,6 +135,8 @@ B. Built 2026-12-04 (round 3, user approved changing format 2 content, keys kept
    User to test: checklist 15. Built 2026-12-04 (later): a data hole later in a drive keeps the departure (Nov 25 now
    11:18, was 11:26), stop drive minutes include traffic, miles method estimate on a half-recorded drive,
    minutes follow the clock, V2 hides 0 billable. User to test: checklist 17.
+   Built 2026-12-07: Send for invoice has a format picker (2 unless picked) and its PDF is drawn from the JSON sent
+   (`pdf_v2.render_invoice_request`). User to test: checklist 18.
    Built 2026-12-04 (the user's review of the day page and six reports): quiet-phone stops, Start day at an off-clock
    stop = when you left, Start/End tags on stops, Day complete badge, office stops Internal operations with no ticket,
    billable split hourly/project, same job twice a day, Site survey category, Bought here Part/Consumable/Tool and Bought

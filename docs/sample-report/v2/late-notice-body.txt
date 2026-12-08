@@ -12,6 +12,6 @@ New arrival time: 2026-11-18T12:21-08:00 (about 21 min late, road route)
 Note from the technician: Stuck in traffic on the 110
 Message format: 2
 Revision: 1
-Message ID: cd5b0b8d-1d5c-4f5a-9a53-78675bcd9300
+Message ID: 3d49fc9c-6cec-4244-abb8-9ddb7423f514
 
 [attachment file name: jobhub-late-notice-2026-11-18-1200-r1.json]

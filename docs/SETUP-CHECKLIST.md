@@ -238,3 +238,10 @@ Needs section 10 done (the https address) and iOS 16.4 or later.
       is 33 min, the same as the recap row; Nov 30 WoodSpring 47.
 - [ ] Nov 24: the 08:56 to 09:00 drive shows 4 min and the 09:00 to 09:10 fuel stop 10 min.
 - [ ] Nov 25 format 2 PDF: no "Billable on-site time 0 min" line.
+
+## 18. Send for invoice in format 2 (built 2026-12-07)
+- [ ] Update the server (section 1), reload the browser and reopen the phone app.
+- [ ] On a finished Time & Material stop, tap Send for invoice…: the screen shows **JSON format: Format 2**.
+- [ ] Send it with PDF ticked: the email has `...-r1.json` and `...-r1.pdf`; the PDF footer says schema version 2 and
+      shows the QuickBooks customer ID, the lines table and "(attached to this email)" on the receipts that went along.
+

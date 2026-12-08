@@ -202,8 +202,10 @@ def body(req, version, attached, sig="", message_id=""):
 
 
 def send(conn, cfg, stop_id, opts, render_pdf, load_photo, now=None):
-    """Email the invoice request. opts {pdf, photos, invoice_to_email}. Returns the history entry. Raises EditError /
-    mailer.MailError. The JSON is in the Message format setting (1 or 2); the PDF and the body are the same in both."""
+    """Email the invoice request. opts {pdf, photos, invoice_to_email, format}. Returns the history entry. Raises
+    EditError / mailer.MailError. The JSON is in opts format (picked on the Send for invoice screen; else the Message
+    format setting). render_pdf(obj, fmt, photos, load_by_name) draws the PDF from that JSON (the user's ask,
+    2026-12-07: the PDF shows exactly what the JSON holds)."""
     from . import message_v2 as v2
     from .places import known
     if not cfg.mail_to:
@@ -217,7 +219,10 @@ def send(conn, cfg, stop_id, opts, render_pdf, load_photo, now=None):
     req["request_version"] = version
     req["sent_at"] = datetime.fromtimestamp(now, ZoneInfo(cfg.app_tz)).isoformat(timespec="minutes")
     req["invoice_to_email"] = bill_to
-    fmt2 = cfg.message_format == "2"
+    fmt = str(opts.get("format") or cfg.message_format)
+    if fmt not in ("1", "2"):
+        raise EditError("Message format must be 1 or 2.")
+    fmt2 = fmt == "2"
     if fmt2:
         msg2, photos, pic_files = build_v2(conn, cfg, stop_id, now, bill_to, version, supersedes, mid)
         stem = v2.file_stem("invoice_request", req["date"],
@@ -231,9 +236,17 @@ def send(conn, cfg, stop_id, opts, render_pdf, load_photo, now=None):
         data = json.dumps(req, indent=2, ensure_ascii=False).encode()
         names = {p["id"]: p["attachment"] for p in photos}
         subj = subject(req, version)
+    by_name = {}
+    for pid, name in names.items():
+        by_name[name] = pid
+    load_by_name = lambda name: load_photo(by_name[name]) if name in by_name else None
+    obj = msg2 if fmt2 else req
+
+    def draw():
+        return render_pdf(obj, fmt, photos if opts.get("photos") else [], load_by_name)  # format 1: pictures when ticked
     files, attached, total = [], [f"{stem}.json (the data)"], len(data)
     if opts.get("pdf"):
-        pdf_bytes = render_pdf(req, photos if opts.get("photos") else [])     # pictures only when ticked
+        pdf_bytes = draw()
         files.append((f"{stem}.pdf", "application", "pdf", pdf_bytes)); attached.append(f"{stem}.pdf")
         total += len(pdf_bytes)
     sent_names = set()
@@ -253,6 +266,8 @@ def send(conn, cfg, stop_id, opts, render_pdf, load_photo, now=None):
         for p in msg2["photos"]:
             p["attached"] = p["attachment"] in sent_names
         data = json.dumps(msg2, indent=2, ensure_ascii=False).encode()
+        if opts.get("pdf"):          # drawn again: the PDF says which pictures went along, as the JSON does
+            files[0] = (f"{stem}.pdf", "application", "pdf", draw())
     sig = mailer.signature(cfg.report_signing_key, data) if cfg.report_signing_key else ""
     files.insert(0, (f"{stem}.json", "application", "json", data))
     msg = mailer._message(cfg, subj, body(req, version, attached, sig, mid if fmt2 else ""))

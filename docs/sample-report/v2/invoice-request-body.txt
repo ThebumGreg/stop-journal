@@ -15,8 +15,8 @@ Visit result: Complete
 Customer billing email: billing@dental.example
 Message format: 2
 Revision: 1
-Message ID: 947f79ce-dce8-48f0-8b02-08df0b2ba488
-Stop ID: 878c456b-9ca6-44ca-a3fa-db05ad35f07e
+Message ID: dd035541-5e9e-444a-9513-a00960a63d09
+Stop ID: b065eeae-15c9-4e7b-90f6-eff6e36ffcec
 Parts (JobHub prices; the invoice uses QuickBooks prices):
   140 ft x Cat 6 cable (C6-1000-BLU) $0.45 each
   4 ea x Keystone jack Cat 6 - white (IC1078F6WH) $6.50 each
@@ -28,6 +28,6 @@ Ran two Cat 6 drops from the network rack to the front desk.
 Terminated both ends with keystone jacks and tested: both pass.
 Relabeled the patch panel ports 12 and 13.
 
-Attached: jobhub-invoice-request-2026-11-18-stop-1-sample-dental-office-r1.json (the data); 1 receipt/photo picture (receipts for the billed expenses)
+Attached: jobhub-invoice-request-2026-11-18-stop-1-sample-dental-office-r1.json (the data); jobhub-invoice-request-2026-11-18-stop-1-sample-dental-office-r1.pdf; 1 receipt/photo picture (receipts for the billed expenses)
 
 [attachment file name: jobhub-invoice-request-2026-11-18-stop-1-sample-dental-office-r1.json]
