@@ -20,7 +20,7 @@ import time
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
-from . import calendar_feed, detect, parts, photos as photo_store, points as point_store, routing
+from . import calendar_feed, detect, offwork, parts, photos as photo_store, points as point_store, routing
 from .errors import EditError
 from .geo import haversine_m
 from .places import known
@@ -391,6 +391,7 @@ def materialize(conn, cfg, date, kept, run_cfg):
                                  "radius": run_cfg.stop_radius_m,
                                  "gap": run_cfg.stop_max_gap_min})
     apply_places(conn, date)
+    offwork.apply_to_stops(conn, cfg, date)      # stops while off work default to Personal
     _finish(conn, cfg, date)
 
 
@@ -427,6 +428,7 @@ def sync_new(conn, cfg, date, kept, run_cfg):
                 conn.execute("UPDATE stops SET arrive_utc=?, depart_utc=?, kind=? WHERE id=?",
                              (arrive, depart, kind, s["id"]))
     apply_places(conn, date)
+    offwork.apply_to_stops(conn, cfg, date)      # stops while off work default to Personal
     _finish(conn, cfg, date)
     return added
 
@@ -1584,6 +1586,8 @@ def day_payload(conn, cfg, date, include_path=False):
            "marks": marks, "mileage": mil, "end_day": end_info(conn, cfg, stops, marks, mil),
            "start_stop_id": (start_stop(stops, marks) or {}).get("id"), "day_status": day_status(stops, marks),
            "followup_owners": [v[0] for v in _owners(cfg).values()]}
+    out["off_work"] = offwork.for_day(conn, cfg, date)
+    out["day_off"] = any(p["whole_day"] for p in out["off_work"])
     out["calendar"], out["calendar_error"] = calendar_for_day(cfg, date, stops, now)
     if out["calendar"] and not out["calendar_error"]:
         _keep_calendar(conn, stops, out["calendar"])

@@ -106,7 +106,8 @@ and add or update a section there when you build something. This file holds only
   `photos.py`.
 - `app/places/` (known sites, OSM/Google providers, ranking, cache), `routing.py` (OSRM), `grammar.py` (LanguageTool).
 - `app/auth.py`: accounts, sign-in throttle, password reset tokens, console (`python -m app.auth`).
-- `app/alerts.py` (background thread, every 60 s: alerts, invites, weekly `housekeeping.maybe_prune`),
+- `app/alerts.py` (background thread, every 60 s: alerts, invites, weekly `housekeeping.maybe_prune`; `offwork.py`
+  pauses them while off work),
   `notify.py` (sends to iPhone and/or Pushover), `webpush.py` (native notifications: keys, devices, sending;
   `static/sw.js` shows them, `static/account.js` turns them on), `logs.py` (logging, watchdog, freeze detector), `backup.py`, `db.py` (schema + MIGRATIONS).
 - Pages: `app/templates/*.html` and `app/static/{day,truck,places,tools,home}.js` (vanilla JS, each with its own copy of
@@ -137,6 +138,8 @@ B. Built 2026-12-04 (round 3, user approved changing format 2 content, keys kept
    minutes follow the clock, V2 hides 0 billable. User to test: checklist 17.
    Built 2026-12-07: Send for invoice has a format picker (2 unless picked) and its PDF is drawn from the JSON sent
    (`pdf_v2.render_invoice_request`). User to test: checklist 18.
+   Built 2026-12-09: Off work (`app/offwork.py`): calendar Out of office + Home page Off work card; no alerts or
+   invites while off (Start day overrides), stops default to Personal, `off_work`/`day_off` in reports. Checklist 19.
    Built 2026-12-04 (the user's review of the day page and six reports): quiet-phone stops, Start day at an off-clock
    stop = when you left, Start/End tags on stops, Day complete badge, office stops Internal operations with no ticket,
    billable split hourly/project, same job twice a day, Site survey category, Bought here Part/Consumable/Tool and Bought

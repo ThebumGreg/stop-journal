@@ -61,6 +61,7 @@ main { flex:1; display:flex; min-height:0; }
 .toolbar button { font-size:14px; padding:4px 6px; min-height:38px; line-height:1.15; }
 .toolbar .flash { grid-column:1 / -1; }
 .toolbar .daystatus { grid-column:1 / -1; text-align:left; font-weight:600; }
+.toolbar .offwork { grid-column:1 / -1; padding:8px 10px; border:1px dashed var(--line); border-radius:8px; color:var(--muted); font-weight:600; }
 .toolbar .daystatus.ok { color:var(--ok); border-color:var(--ok); }
 .toolbar .daystatus.no { color:var(--warn); border-color:var(--warn); }
 .chip.daymark { color:var(--acc); border-color:var(--acc); }

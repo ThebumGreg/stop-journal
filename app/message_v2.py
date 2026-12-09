@@ -295,6 +295,10 @@ def day(conn, cfg, payload, sites, omit):
              "total": money(f["total"]), "price_per_gallon": money(f["price_per_gallon"], unit=True),
              "odometer": f["odometer"], "receipt_photo_uid": _receipt_uid(f["_src"])} for f in d["fuel"]],
         "photos": pics,
+        # off work (added 2026-12-09): vacation / sick / holiday / personal, or an Out of office calendar event
+        "day_off": d["day_off"],
+        "off_work": [{"start": iso(p["_start"], tz), "end": iso(p["_end"], tz), "reason": p["reason"],
+                      "source": p["source"], "whole_day": p["whole_day"]} for p in d["off_work"]],
     }
     return out, files
 

@@ -189,9 +189,14 @@ def run_once(base, client, now=None, send=notify.send):
         in_window, start = work_window(cfg, now)
         in_work_day = in_window or _is_work_day(cfg, now)
         marks = today_marks(conn, cfg, now)
+        from . import offwork
+        offwork.refresh_calendar(conn, cfg, now)           # Out of office events on the calendar
+        off = offwork.active(conn, now, marks)             # off work now: no alerts, no invites (Start day overrides)
+        if off:
+            in_window = in_work_day = False
         if marks["end"]:
             in_window = False                      # day ended: no more no-data alerts
-        elif marks["start"]:
+        elif marks["start"] and not off:
             in_window, start = True, marks["start"]  # day started: watch from then on
         last = err = None
         if in_window and cfg.recorder_url and cfg.recorder_user and cfg.recorder_device:
@@ -207,11 +212,14 @@ def run_once(base, client, now=None, send=notify.send):
             conds += left_stop_conditions(conn, cfg, client, now, marks, in_window)
             if in_work_day and not marks["end"]:
                 conds += late_conditions(conn, cfg, client, now, marks)
+        if off:                                     # every alert stays quiet while off work
+            conds = [c._replace(active=False) for c in conds]
         for cond in conds:
             apply(conn, cfg, cond, now, send)
         from . import calendar_out
         try:
-            calendar_out.tick(conn, cfg, client, now, marks, in_window)
+            if not off:
+                calendar_out.tick(conn, cfg, client, now, marks, in_window)
         except Exception as e:
             log.warning("calendar invites failed: %s", type(e).__name__)
         from . import housekeeping

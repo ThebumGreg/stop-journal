@@ -59,6 +59,7 @@ async function api(method, url, body) {
 function applyDay(d) {
   S.stops = d.stops; S.drives = d.drives; S.totals = d.totals; S.undo = d.undo || null;
   S.marks = d.marks || {}; S.endDay = d.end_day || null; S.startStop = d.start_stop_id || null; S.dayStatus = d.day_status || null; S.autoMin = d.auto_sync_min;
+  S.offWork = d.off_work || []; S.dayOff = !!d.day_off;
   if (d.path) S.path = d.path;
   S.cal = d.calendar || []; S.calErr = d.calendar_error || '';
   if (d.followup_owners) S.owners = d.followup_owners;
@@ -1801,7 +1802,13 @@ function toolbar() {
   const isToday = S.date === new Date().toLocaleDateString('en-CA');
   const mk0 = S.marks || {};
   const ds = S.dayStatus;
-  if (ds && S.stops.length) {
+  // off work (vacation, sick, calendar Out of office): planned, not missing; a whole day off replaces Not complete
+  (S.offWork || []).forEach(p => {
+    const src = p.source === 'calendar' ? ', from your calendar' : '';
+    bar.append(el('div', 'offwork', p.whole_day ? 'Day off (' + p.reason + src + ')'
+                                                : 'Off work ' + p.from + '–' + p.to + ' (' + p.reason + src + '): no alerts, stops are Personal'));
+  });
+  if (ds && S.stops.length && !(S.dayOff && !ds.complete && !ds.stops)) {
     const b = el('button', 'daystatus ' + (ds.complete ? 'ok' : 'no'),
                  ds.complete ? '✓ Day complete' : 'Not complete: ' + ds.reasons.join(' · ') + (ds.next_id ? ' ›' : ''));
     b.type = 'button';

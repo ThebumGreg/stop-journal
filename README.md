@@ -40,6 +40,8 @@ Single user. Your location data stays on your own server.
 - **Running late** (optional, Pushover): when the drive time says you will be late for an on-site appointment you get an
   alert (no names in it); the Home page then offers **Tell the customer**, which emails your work AI agent a late notice.
   Only on that tap.
+- **Off work**: vacation, sick, holiday or a few hours off (Home page → Off work), and Out of office events on your
+  Outlook calendar: no alerts and no invites while off, stops then default to Personal, reports list it.
 - **Send for invoice**: a finished Time & Material stop can be emailed to your work AI agent right away (time on site,
   billable parts and expenses, after a preview) so it can invoice while you are still there. Only on that tap.
 - **Vendor stops record what you bought** ("Bought here"): each line is a Part or Consumable (into truck stock and the

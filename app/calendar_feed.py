@@ -154,6 +154,47 @@ def events_for_day(cfg, date, session=None):
     return sorted(out, key=lambda x: x["start_ts"])
 
 
+OOO_TITLE = re.compile(r"\b(out of (the )?office|ooo|pto|vacation|sick|holiday|day off)\b", re.I)
+
+
+def out_of_office(cfg, lo, hi, session=None):
+    """Out of office events between two epoch times: [{uid, start_ts, end_ts}], timed or all-day (all-day = local
+    midnight to midnight). Outlook marks them X-MICROSOFT-CDO-BUSYSTATUS:OOF; a calendar published with fewer details
+    may only have the title, so a title like Out of office / OOO / PTO / Vacation / Sick / Holiday counts too. Only the
+    times are returned: the title and notes are never kept (the user's ask, 2026-12-09)."""
+    import recurring_ical_events
+    url = norm_url(cfg.calendar_url)
+    if not url:
+        return []
+    cal = _fetch(url, session)
+    tz = ZoneInfo(cfg.app_tz)
+    out = []
+    for ev in recurring_ical_events.of(cal).between(datetime.fromtimestamp(lo, tz), datetime.fromtimestamp(hi, tz)):
+        start, end = ev.get("DTSTART"), ev.get("DTEND")
+        if start is None:
+            continue
+        busy = str(ev.get("X-MICROSOFT-CDO-BUSYSTATUS", "") or "").upper()
+        title = _text(ev.get("SUMMARY")).strip()
+        if str(ev.get("STATUS", "")).upper() == "CANCELLED" or title.lower().startswith("canceled:"):
+            continue
+        if busy != "OOF" and not OOO_TITLE.search(title):
+            continue
+        s = start.dt
+        if isinstance(s, datetime):
+            e = end.dt if end is not None else s + timedelta(hours=1)
+            if s.tzinfo is None:
+                s, e = s.replace(tzinfo=tz), e.replace(tzinfo=tz)
+        else:                                               # all-day: whole local days (DTEND is the day after)
+            e = end.dt if end is not None else s + timedelta(days=1)
+            s = datetime(s.year, s.month, s.day, tzinfo=tz)
+            e = datetime(e.year, e.month, e.day, tzinfo=tz)
+        if e <= s:
+            continue
+        out.append({"uid": str(ev.get("UID", "")) + "@" + str(int(s.timestamp())),
+                    "start_ts": int(s.timestamp()), "end_ts": int(e.timestamp())})
+    return sorted(out, key=lambda x: x["start_ts"])
+
+
 def test(cfg, session=None, days=7):
     """For the Settings button: how many events in the next week, and how many are on site."""
     import recurring_ical_events

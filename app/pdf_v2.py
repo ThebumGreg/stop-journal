@@ -14,7 +14,8 @@ from reportlab.lib.units import inch
 from reportlab.platypus import Image, KeepTogether, Paragraph, SimpleDocTemplate, Spacer, TableStyle
 
 from .report import OMIT_SECTIONS
-from .pdf import (LABEL_W, MAX_ROW_H, _dur, _fit, _fonts, _grid, _hm, _kv, _p, _short_date, _styles)
+from .pdf import (LABEL_W, MAX_ROW_H, _days_off_text, _dur, _fit, _fonts, _grid, _hm, _kv, _off_rows, _p,
+                  _short_date, _styles)
 
 BILLING = {"hourly": "billed hourly", "project": "tracked against the project", "non_billable": "non-billable"}
 TICKET = {"use": "", "continue": "Not given: continuing an open job (find its ticket)",
@@ -145,12 +146,24 @@ def _summary(day):
             rows.append((label, _money(t[k])))
     if day["day_start"] or day["day_end"]:
         rows.append(("Work day", f"{_t(day['day_start']) or '—'} to {_t(day['day_end']) or '—'}"))
+    rows += _off_rows(_off_items(day))
     e = day.get("end_day")
     if e:
         rows.append(("End Day", f"{_t(e['time'])}, " + END_KIND.get(e["kind"], "{place}").format(place=e["place"] or "the last stop")))
         if not e["drive_home_counted"]:
             rows.append(("Drive home", "not counted as work time (miles are in the mileage)"))
     return rows
+
+
+def _off_items(day):
+    """The day's format 2 off_work list as the summary rows want it (times cut to the day; midnight after = 24:00)."""
+    out = []
+    for p in day.get("off_work") or []:
+        end = datetime.fromisoformat(p["end"])
+        to = "24:00" if end.date().isoformat() > day["date"] else end.strftime("%H:%M")
+        out.append({"from": _t(p["start"]), "to": to, "reason": p["reason"], "source": p["source"],
+                    "whole_day": p["whole_day"]})
+    return out
 
 
 def _categories(day, st):
@@ -280,14 +293,19 @@ def render(msg, load_attachment=None):
         head.append(("Left out on purpose", ", ".join(OMIT_SECTIONS.get(k, k) for k in msg["omitted"])
                      + " (not missing data)"))
     empty = [d for d in msg["days"] if multi and not d["stops"]]
+    off = [d for d in empty if d.get("day_off")]                       # days off are their own line (2026-12-09)
     if not multi:
         day = msg["days"][0]
         story.append(_kv(head + _summary(day), st, label_w=2.2 * inch))
         story.extend(_categories(day, st))
     else:
         story.append(_kv(head, st, label_w=2.2 * inch))
-        if empty:
-            story += [Spacer(1, 4), _p("No stops: " + ", ".join(_short_date(d["date"]) for d in empty) + ".", st["base"])]
+        quiet = [d for d in empty if d not in off]
+        if quiet:
+            story += [Spacer(1, 4), _p("No stops: " + ", ".join(_short_date(d["date"]) for d in quiet) + ".", st["base"])]
+        if off:
+            story += [Spacer(1, 4), _p(_days_off_text([(d["date"], next(p["reason"] for p in d["off_work"] if p["whole_day"]))
+                                                       for d in off]), st["base"])]
     for day in msg["days"]:
         if day in empty:
             continue

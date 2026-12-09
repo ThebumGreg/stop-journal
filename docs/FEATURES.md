@@ -1009,3 +1009,25 @@ Replaces Pushover over time. `app/webpush.py`, `app/notify.py`, `app/static/sw.j
 - The Message format setting (Settings → App settings → Work AI agent) now covers the daily summary email (unless a
   format is picked on the Reports page) and the late notice.
 
+## Off work: vacation, sick, holiday, calendar Out of office (built 2026-12-09, the user's ask and answers)
+- **Periods** (`off_work` table, `app/offwork.py`): start/end (UTC), reason (Vacation, Sick, Holiday, Personal; calendar
+  ones "Out of office"), note, source manual/calendar. A few minutes up to 366 days.
+- **From the calendar** (`calendar_feed.out_of_office`): Outlook's `X-MICROSOFT-CDO-BUSYSTATUS:OOF`, else a title like
+  Out of office / OOO / PTO / Vacation / Sick / Holiday (for a calendar published with limited details). Timed or all-day
+  (whole local days). Only the times are kept, never the title or notes. `offwork.refresh_calendar` runs from the alert
+  thread at most every 10 min for now-1 day to +60 days (moved / removed events follow; past rows stay for reports).
+  Settings → My calendar → Test calendar also counts the Out of office events in the next 30 days.
+- **Set by hand** on the Home page Off work card: 1 hour, 2 hours, Rest of today (reason picker), Back to work now,
+  and Plan days off (from / to dates, the To date is the last day off). Calendar periods are changed in Outlook only.
+- **While off** (`offwork.active`): every alert is quiet (no location data, review stops, left a stop, running late, low
+  stock) and calendar invites pause. Start day tapped during a period overrides it for the rest of that period.
+- **Stops**: untouched Draft stops whose middle falls in a period become Personal (`offwork.apply_to_stops`, after
+  `apply_places` in materialize/sync, and on the days a new period covers). A stop you edited keeps what you chose.
+- **Day page**: a line per period ("Off work 13:00–15:00 (Out of office, from your calendar)"); a whole day off
+  (covers the work hours) shows "Day off (Vacation)" instead of Not complete when nothing was worked.
+- **Reports** (both formats, added fields): each day has `day_off` and `off_work` [{from/to (V1 HH:MM, 24:00 = midnight
+  after) or start/end (V2 ISO), reason, source, whole_day}]. A partly-off day's timesheet has an unpaid
+  `off_work` row (a clocked-out break inside it is dropped). Range PDFs print "Day off: Mon Dec 22 to Fri Jan 2
+  (Vacation)." instead of "No stops" for those days; a day's summary lists "Off work 13:00 to 15:00 (...), unpaid".
+- Not done: the `/api/status` dashboard metrics (fixed at six) do not show off work.
+

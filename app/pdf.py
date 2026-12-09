@@ -72,6 +72,33 @@ def _short_date(d):
     return datetime.fromisoformat(d).strftime("%a %b %-d")
 
 
+def _off_rows(items):
+    """Summary rows for off-work periods on a day: items {from, to, reason, source, whole_day}."""
+    rows = []
+    for p in items:
+        src = ", from your calendar" if p["source"] == "calendar" else ""
+        if p["whole_day"]:
+            rows.append(("Day off", f"{p['reason']}{src}"))
+        else:
+            rows.append(("Off work", f"{p['from']} to {p['to']} ({p['reason']}{src}), unpaid"))
+    return rows
+
+
+def _days_off_text(days):
+    """A range's days off with no stops, consecutive days with the same reason joined:
+    'Day off: Mon Dec 22 to Fri Jan 2 (Vacation); Wed Jan 7 (Sick).' days: [(date, reason)] in date order."""
+    from datetime import date as _date
+    runs = []
+    for d, reason in days:
+        if runs and runs[-1][2] == reason and \
+                (_date.fromisoformat(d) - _date.fromisoformat(runs[-1][1])).days == 1:
+            runs[-1][1] = d
+        else:
+            runs.append([d, d, reason])
+    parts = [(_short_date(a) if a == b else f"{_short_date(a)} to {_short_date(b)}") + f" ({r})" for a, b, r in runs]
+    return "Day off: " + "; ".join(parts) + "."
+
+
 def _dur(minutes):
     """Hour/minute format: '3 h 48 min', '41 min'."""
     return f"{minutes // 60} h {minutes % 60:02d} min" if minutes >= 60 else f"{minutes} min"
@@ -421,7 +448,7 @@ def render(report, load_photo=None):
             rows.append(("Bought at vendors", _money(sm["bought_total"])))
         if day.get("day_start") or day.get("day_end"):
             rows.append(("Work day", f"{day.get('day_start') or '—'} to {day.get('day_end') or '—'}"))
-        return rows + _end_day_rows(day.get("end_day"))
+        return rows + _off_rows(day.get("off_work") or []) + _end_day_rows(day.get("end_day"))
 
     if not multi:       # one day: the header and the day summary are a single section
         story.append(_kv(head_rows + summary_rows(report["days"][0]), st, label_w=2.2 * inch))
@@ -430,9 +457,15 @@ def render(report, load_photo=None):
         story.append(_kv(head_rows, st))
 
     empty = [d for d in report["days"] if multi and not d["stops"]]    # a range: days with no stops are one line
-    if empty:
+    off = [d for d in empty if d.get("day_off")]                       # days off are their own line (2026-12-09)
+    quiet = [d for d in empty if not d.get("day_off")]
+    if quiet:
         story.append(Spacer(1, 4))
-        story.append(_p("No stops: " + ", ".join(_short_date(d["date"]) for d in empty) + ".", st["base"]))
+        story.append(_p("No stops: " + ", ".join(_short_date(d["date"]) for d in quiet) + ".", st["base"]))
+    if off:
+        story.append(Spacer(1, 4))
+        story.append(_p(_days_off_text([(d["date"], next(p["reason"] for p in d["off_work"] if p["whole_day"]))
+                                        for d in off]), st["base"]))
     for day in report["days"]:
         d = day["date"]
         if day in empty:
