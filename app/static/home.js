@@ -178,6 +178,76 @@ function lateBox(n) {
   return box;
 }
 
+// ---- Off work: vacation, sick, holiday, personal, or an Out of office event on your calendar. No alerts while off;
+// stops then default to Personal. Start day during the period turns alerts back on for the rest of it.
+let offOpen = false, offEl = null;
+function offCard(d) {
+  const o = d.off_work;
+  if (!o) return null;
+  const kids = [], err = el('div', 'err');
+  const redraw = () => { const old = offEl; root.replaceChild(offCard(d), old); };
+  const act = async (fn) => { err.textContent = ''; try { d.off_work = await fn(); offOpen = false; redraw(); } catch (x) { err.textContent = x.message; } };
+  const src = p => p.source === 'calendar' ? ' · from your calendar' : '';
+  if (o.active) {
+    const a = o.active;
+    kids.push(el('div', 'big', 'Off work (' + a.reason + ')'), el('div', 'sub', (a.whole_days ? 'Through ' : 'Until ') + a.end + src(a) + '. No alerts until then.'));
+    if (a.source === 'manual') {
+      const b = el('button', 'primary pickbtn', 'Back to work now'); b.type = 'button';
+      b.onclick = () => act(() => post('POST', '/api/off-work/' + a.id + '/back'));
+      kids.push(b);
+    } else kids.push(el('div', 'sub', 'Working anyway? Tap Start day on the Day page: alerts come back for the rest of it.'));
+  } else if (o.overridden) {
+    kids.push(el('div', 'sub', 'You started your day during off-work time, so alerts are on.'));
+  }
+  if (!o.active) {
+    const reason = el('select');
+    o.reasons.forEach(r => { const op = el('option', null, r); op.value = r; reason.append(op); });
+    const quick = el('div', 'acts2');
+    [['1 hour', {hours: 1}], ['2 hours', {hours: 2}], ['Rest of today', {until: 'today'}]].forEach(([t, body]) => {
+      const b = el('button', null, t); b.type = 'button';
+      b.onclick = () => act(() => post('POST', '/api/off-work', {...body, reason: reason.value}));
+      quick.append(b);
+    });
+    kids.push(el('div', 'sub', 'Off work now, no alerts:'), reason, quick);
+  }
+  const up = o.upcoming.filter(p => !(o.active && p.id === o.active.id));
+  if (up.length) {
+    kids.push(el('h2', null, 'Planned'));
+    up.forEach(p => {
+      const row = el('div', 'appt');
+      row.append((p.start === p.end ? p.start : p.start + ' to ' + p.end) + ' · ' + p.reason + (p.note ? ' (' + p.note + ')' : '') + src(p) + ' ');
+      if (p.source === 'manual') {
+        const x = el('button', 'linkbtn', 'Remove'); x.type = 'button';
+        x.onclick = () => { if (confirm('Remove this off-work period?')) act(() => post('DELETE', '/api/off-work/' + p.id)); };
+        row.append(x);
+      }
+      kids.push(row);
+    });
+  }
+  // plan days off ahead (vacation): from / to dates, reason
+  const tog = el('button', 'pickbtn', offOpen ? 'Close' : 'Plan days off…'); tog.type = 'button';
+  tog.onclick = () => { offOpen = !offOpen; redraw(); };
+  kids.push(tog);
+  if (offOpen) {
+    const f = el('div', 'offform');
+    const from = el('input'); from.type = 'date';
+    const to = el('input'); to.type = 'date';
+    const today = new Date(); const iso = x => x.toISOString().slice(0, 10);
+    from.value = iso(new Date(today.getTime() - today.getTimezoneOffset() * 60000)); to.value = from.value;
+    const reason = el('select');
+    o.reasons.forEach(r => { const op = el('option', null, r); op.value = r; reason.append(op); });
+    const note = el('input'); note.placeholder = 'Note (optional)'; note.maxLength = 200;
+    const save = el('button', 'primary', 'Save days off'); save.type = 'button';
+    save.onclick = () => act(() => post('POST', '/api/off-work', {start: from.value, end: to.value, reason: reason.value, note: note.value}));
+    const lab = (t, i) => { const w = el('label'); w.append(el('span', 'sub', t), i); return w; };
+    f.append(lab('From', from), lab('To (last day off)', to), lab('Reason', reason), note, save,
+             el('div', 'sub', 'Whole days. Out of office events on your Outlook calendar are added on their own.'));
+    kids.push(f);
+  }
+  kids.push(err);
+  return (offEl = card('Off work', ...kids));
+}
+
 function todayCard(d) {
   const t = d.today;
   const stats = el('div', 'stats');
@@ -209,9 +279,11 @@ async function load(force) {
     if (r.status === 401) { location.href = '/login'; return; }
     const d = await r.json();
     if (!r.ok) throw new Error(d.error || 'Could not load (' + r.status + ')');
-    if (!force && document.activeElement && document.activeElement.closest && document.activeElement.closest('.latebox')) return;
+    if (!force && document.activeElement && document.activeElement.closest && document.activeElement.closest('.latebox, .offform')) return;
     const go = picking && goEl && !force && !d.trip ? goEl : goCard(d);   // keep an open picker as it is
-    root.replaceChildren(nowCard(d), go, nextCard(d), todayCard(d));
+    const off = !force && offOpen && offEl ? offEl : offCard(d);       // keep an open Plan days off form as it is
+    const active = d.off_work && d.off_work.active;                    // off now: right under Now, else at the end
+    root.replaceChildren(...[nowCard(d), active ? off : null, go, nextCard(d), todayCard(d), active ? null : off].filter(Boolean));
     upd.textContent = 'Updated ' + d.now_text;
   } catch (e) {
     upd.textContent = 'Could not update: ' + e.message;

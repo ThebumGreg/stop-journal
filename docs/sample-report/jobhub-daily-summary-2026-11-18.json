@@ -8,7 +8,7 @@
   "date_from": "2026-11-18",
   "date_to": "2026-11-18",
   "timezone": "America/Los_Angeles",
-  "generated_at": "2026-12-07T16:08:58-08:00",
+  "generated_at": "2026-12-09T14:03:44-08:00",
   "days": [
     {
       "date": "2026-11-18",
@@ -185,7 +185,7 @@
             "from": "Home",
             "to": "Sample Dental Office",
             "to_id": 2,
-            "to_stop_uid": "4b785816-bb6b-4be7-ae52-afdc76f10f19",
+            "to_stop_uid": "d8c6a280-cba5-43f9-a43d-ddeaea03a3c5",
             "miles": 4.5,
             "method": "gps"
           },
@@ -193,7 +193,7 @@
             "from": "Sample Dental Office",
             "to": "Sample Supply House",
             "to_id": 4,
-            "to_stop_uid": "e674f6a9-8344-4b35-9c46-13e368833ad7",
+            "to_stop_uid": "edab9705-54a2-4115-a438-6c038c614496",
             "miles": 3.6,
             "method": "gps"
           },
@@ -201,7 +201,7 @@
             "from": "Sample Supply House",
             "to": "Sample Medical Clinic",
             "to_id": 6,
-            "to_stop_uid": "cac9874b-a42e-4ebc-8b7b-8975423572ca",
+            "to_stop_uid": "f89bd402-073c-464d-b749-12b01f79b71c",
             "miles": 6.2,
             "method": "estimate"
           },
@@ -226,7 +226,7 @@
       "stops": [
         {
           "stop_number": 1,
-          "stop_uid": "4b785816-bb6b-4be7-ae52-afdc76f10f19",
+          "stop_uid": "d8c6a280-cba5-43f9-a43d-ddeaea03a3c5",
           "added_from_receipt": false,
           "business_name": "Sample Dental Office",
           "address": "100 Example Ave, Suite 210, Los Angeles, CA 90012",
@@ -322,14 +322,14 @@
           ],
           "invoice_request": {
             "version": 1,
-            "sent_at": "2026-12-07T16:08-08:00",
+            "sent_at": "2026-12-09T14:03-08:00",
             "billed_through": "10:30",
             "time_on_site_minutes": 150
           }
         },
         {
           "stop_number": 2,
-          "stop_uid": "e674f6a9-8344-4b35-9c46-13e368833ad7",
+          "stop_uid": "edab9705-54a2-4115-a438-6c038c614496",
           "added_from_receipt": false,
           "business_name": "Sample Supply House",
           "address": "200 Vendor Way, Los Angeles, CA 90012",
@@ -394,7 +394,7 @@
         },
         {
           "stop_number": 3,
-          "stop_uid": "cac9874b-a42e-4ebc-8b7b-8975423572ca",
+          "stop_uid": "f89bd402-073c-464d-b749-12b01f79b71c",
           "added_from_receipt": false,
           "business_name": "Sample Medical Clinic",
           "address": "300 Example Blvd, Los Angeles, CA 90013",
@@ -479,14 +479,16 @@
           "invoice_request": null
         }
       ],
-      "excluded": []
+      "excluded": [],
+      "day_off": false,
+      "off_work": []
     }
   ],
   "records_to_update": [
     {
       "date": "2026-11-18",
       "stop_number": 1,
-      "stop_uid": "4b785816-bb6b-4be7-ae52-afdc76f10f19",
+      "stop_uid": "d8c6a280-cba5-43f9-a43d-ddeaea03a3c5",
       "business_name": "Sample Dental Office",
       "address": "100 Example Ave, Suite 210, Los Angeles, CA 90012",
       "arrival": "08:00",
@@ -523,7 +525,7 @@
     {
       "date": "2026-11-18",
       "stop_number": 2,
-      "stop_uid": "e674f6a9-8344-4b35-9c46-13e368833ad7",
+      "stop_uid": "edab9705-54a2-4115-a438-6c038c614496",
       "business_name": "Sample Supply House",
       "address": "200 Vendor Way, Los Angeles, CA 90012",
       "arrival": "11:06",
@@ -553,7 +555,7 @@
     {
       "date": "2026-11-18",
       "stop_number": 3,
-      "stop_uid": "cac9874b-a42e-4ebc-8b7b-8975423572ca",
+      "stop_uid": "f89bd402-073c-464d-b749-12b01f79b71c",
       "business_name": "Sample Medical Clinic",
       "address": "300 Example Blvd, Los Angeles, CA 90013",
       "arrival": "12:21",
@@ -585,7 +587,7 @@
     {
       "date": "2026-11-18",
       "stop_number": 3,
-      "stop_uid": "cac9874b-a42e-4ebc-8b7b-8975423572ca",
+      "stop_uid": "f89bd402-073c-464d-b749-12b01f79b71c",
       "business_name": "Sample Medical Clinic",
       "what": "Send the customer a quote for 6 patch cords",
       "owner": "Office",
@@ -596,7 +598,7 @@
     {
       "date": "2026-11-18",
       "stop_number": 3,
-      "stop_uid": "cac9874b-a42e-4ebc-8b7b-8975423572ca",
+      "stop_uid": "f89bd402-073c-464d-b749-12b01f79b71c",
       "business_name": "Sample Medical Clinic",
       "what": "Return visit",
       "owner": "Me",

@@ -19,7 +19,7 @@ from itsdangerous import BadSignature, URLSafeTimedSerializer
 from flask.sessions import SecureCookieSessionInterface
 from werkzeug.middleware.proxy_fix import ProxyFix
 
-from . import alerts, backup, calendar_feed, db, grammar, live, notify, parts, pdf, pdf_v2, places, points, sample, service, settings
+from . import alerts, backup, calendar_feed, db, grammar, live, notify, offwork, parts, pdf, pdf_v2, places, points, sample, service, settings
 from . import ai, auth, webpush, equipment, invoice_request, kits, late, logs, mailer, message_v2, photos, receipt_inbox, receipts, summary, vendors
 from . import status as app_status
 from . import report as reports
@@ -1568,11 +1568,48 @@ def create_app(cfg=None, client=None, provider=None, start_background=None):
             if out["live"]:                    # the page needs no coordinates
                 out["live"] = {k: v for k, v in out["live"].items() if k not in ("lat", "lon", "acc")}
             out["live_error"] = err or ""
+            out["off_work"] = off_work_json(conn, cfg, now)
             out["trip"] = trip_json(conn, now)
             done = service.last_trip(conn, date)
             out["trip_done"] = ({"name": done["name"], "url": f"/day/{date}?stop={done['stop_id']}"}
                                 if done and now - done["set_at"] < 4 * 3600 else None)
             return jsonify(out)
+        return with_conn(go)
+
+    # ---- Off work (vacation, sick, holiday, personal, calendar Out of office): no alerts while off ----------------
+    def off_work_json(conn, cfg, now):
+        from .alerts import today_marks
+        cur = offwork.active(conn, now, today_marks(conn, cfg, now))
+        return {**offwork.listing(conn, cfg, now),
+                "active": offwork.row_dict(cfg, cur, now) if cur else None,
+                "overridden": bool(not cur and conn.execute(
+                    "SELECT 1 FROM off_work WHERE start_utc <= ? AND end_utc > ?", (now, now)).fetchone())}
+
+    @app.get("/api/off-work")
+    def off_work_list():
+        return with_conn(lambda conn, cfg: jsonify(off_work_json(conn, cfg, int(time.time()))))
+
+    @app.post("/api/off-work")
+    def off_work_add():
+        b = request.get_json(silent=True) or {}
+
+        def go(conn, cfg):
+            offwork.add(conn, cfg, b)
+            return jsonify(off_work_json(conn, cfg, int(time.time())))
+        return with_conn(go)
+
+    @app.post("/api/off-work/<int:pid>/back")
+    def off_work_back(pid):
+        def go(conn, cfg):
+            offwork.back_now(conn, pid)
+            return jsonify(off_work_json(conn, cfg, int(time.time())))
+        return with_conn(go)
+
+    @app.delete("/api/off-work/<int:pid>")
+    def off_work_delete(pid):
+        def go(conn, cfg):
+            offwork.delete(conn, pid)
+            return jsonify(off_work_json(conn, cfg, int(time.time())))
         return with_conn(go)
 
     @app.post("/api/late-notice")
@@ -1909,8 +1946,16 @@ def create_app(cfg=None, client=None, provider=None, start_background=None):
             n, on = calendar_feed.test(replace(cfg, calendar_url=url, calendar_keyword=kw))
         except calendar_feed.CalendarError as e:
             return jsonify(ok=False, message=str(e))
+        try:
+            now = int(time.time())
+            ooo = len(calendar_feed.out_of_office(replace(cfg, calendar_url=url), now, now + 30 * 86400))
+        except calendar_feed.CalendarError:
+            ooo = 0
         return jsonify(ok=True, message=f"Read the calendar: {n} timed event{'s' if n != 1 else ''} in the next 7 days, "
-                                       f"{on} marked “{kw}”." + ("" if on else " Add the word to an appointment to try it."))
+                                       f"{on} marked “{kw}”." + ("" if on else " Add the word to an appointment to try it.")
+                                       + f" Out of office in the next 30 days: {ooo} event{'s' if ooo != 1 else ''}"
+                                       + (" (JobHub pauses alerts then)." if ooo else
+                                          " (if you have some, publish the calendar with at least limited details)."))
 
     @app.post("/settings/test-email")
     def settings_test_email():

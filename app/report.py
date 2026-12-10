@@ -196,6 +196,21 @@ def _timesheet(stops, drives, lunch_paid=True):
     return [r for _, r in sorted(rows, key=lambda x: x[0])]
 
 
+def _with_off_work(rows, off):
+    """Off-work hours on a partly worked day are an unpaid timesheet row ("Off work (Out of office)"); a clocked-out
+    break inside them is left out (the off-work row covers it). A whole day off has no row: the day says Day off."""
+    part = [p for p in off if not p["whole_day"]]
+    if not part:
+        return rows
+    inside = lambda r: any(p["start_ts"] <= (r["_start"] + r["_end"]) // 2 < p["end_ts"] for p in part)
+    rows = [r for r in rows if not (r["type"] == "break" and inside(r))]
+    for p in part:
+        rows.append({"in": p["from"], "out": p["to"], "type": "off_work", "description": f"Off work ({p['reason']})",
+                     "minutes": service.clock_minutes(p["start_ts"], p["end_ts"]), "paid": False,
+                     "_start": p["start_ts"], "_end": p["end_ts"]})
+    return sorted(rows, key=lambda r: r["_start"])
+
+
 def _pure_traffic(s):
     """A Traffic stop that is a slow-down (not a fuel stop or a short break)."""
     return s["status"] == "Traffic" and s.get("stop_type") not in ("gas", "break")
@@ -400,7 +415,8 @@ def build_day(payload, cfg, keep_src=False):
     # traffic, fuel stops and short breaks are drive time; slow-downs already inside a drive are not added twice
     drive_min += sum(s["minutes"] for s in stops if s["status"] == "Traffic" and s["id"] not in traffic_in_drives)
     lunch_paid = getattr(cfg, "lunch_paid", "on") != "off"
-    sheet = _in_work_day(_timesheet(stops, drives, lunch_paid), payload.get("marks") or {})
+    off = payload.get("off_work") or []
+    sheet = _in_work_day(_with_off_work(_timesheet(stops, drives, lunch_paid), off), payload.get("marks") or {})
     lunch_min = sum(r["minutes"] for r in sheet if r["type"] == "lunch")
     break_min = sum(r["minutes"] for r in sheet if r["type"] == "break")
     mil = payload.get("mileage")
@@ -458,7 +474,12 @@ def build_day(payload, cfg, keep_src=False):
             "timesheet": sheet,
             "mileage": mil,
             "end_day": end_day and {k: end_day[k] for k in ("time", "kind", "place", "miles_to_home", "method", "counted")},
-            "stops": out_stops, "excluded": excluded}
+            "stops": out_stops, "excluded": excluded,
+            # off work (vacation, sick, holiday, personal, calendar Out of office; added 2026-12-09): planned, not
+            # missing data. whole_day: it covers the day's work hours.
+            "day_off": any(p["whole_day"] for p in off),
+            "off_work": [{"from": p["from"], "to": p["to"], "reason": p["reason"], "source": p["source"],
+                          "whole_day": p["whole_day"], "_start": p["start_ts"], "_end": p["end_ts"]} for p in off]}
     return day if keep_src else _public(day)
 
 

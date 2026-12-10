@@ -285,6 +285,19 @@ CREATE TABLE IF NOT EXISTS trips (
   cleared INTEGER DEFAULT 0
 );
 
+-- Off work (vacation, sick, holiday, personal, or an Out of office event on the calendar): no alerts, stops default to
+-- Personal, reports list it. Calendar rows (source='calendar', uid = event uid@start) are refreshed from the feed.
+CREATE TABLE IF NOT EXISTS off_work (
+  id INTEGER PRIMARY KEY,
+  start_utc INTEGER NOT NULL,
+  end_utc INTEGER NOT NULL,
+  reason TEXT NOT NULL,
+  note TEXT DEFAULT '',
+  source TEXT NOT NULL DEFAULT 'manual',
+  uid TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_off_work_time ON off_work(end_utc, start_utc);
+
 CREATE TABLE IF NOT EXISTS day_marks (
   date TEXT PRIMARY KEY,
   start_utc INTEGER,

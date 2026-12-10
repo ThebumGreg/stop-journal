@@ -245,3 +245,13 @@ Needs section 10 done (the https address) and iOS 16.4 or later.
 - [ ] Send it with PDF ticked: the email has `...-r1.json` and `...-r1.pdf`; the PDF footer says schema version 2 and
       shows the QuickBooks customer ID, the lines table and "(attached to this email)" on the receipts that went along.
 
+## 19. Off work and Out of office (built 2026-12-09)
+- [ ] Update the server (section 1), reload the browser and reopen the phone app.
+- [ ] Settings → My calendar → Test calendar: the message ends with "Out of office in the next 30 days: n events". If you
+      have some and it says 0, publish the Outlook calendar with at least "limited details".
+- [ ] Home page → Off work: pick Personal, tap 1 hour. The card says Off work (Personal) until …; no alerts come in that
+      hour. Tap Back to work now.
+- [ ] Plan days off: add your next vacation (From / To = the last day off). It shows under Planned; Remove works.
+- [ ] On a day with an Out of office event: the Day page shows "Off work … (Out of office, from your calendar)", stops
+      in that time are Personal, and the report lists Off work (unpaid). A range report says "Day off: … (Vacation)".
+

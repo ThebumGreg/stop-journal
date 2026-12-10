@@ -147,6 +147,10 @@ made-up day, with the clinic visit booked as a calendar appointment and real-loo
   `minutes_counted_from` (may be "") is when its counted work time starts when that is part-way along the trip.
   A stop whose phone went quiet while parked lasts until the next point minus the estimated drive; that drive then
   has `minutes_estimated` true.
+- Off work (added 2026-12-09): each day has `day_off` (true = the technician was off for the whole work day: vacation,
+  sick, holiday, personal or an Out of office calendar event; planned, not missing data) and `off_work` [{from/to
+  (format 1, HH:MM) or start/end (format 2, ISO), reason, source manual/calendar, whole_day}]. A partly-off day's
+  timesheet has an unpaid row of type `off_work`. Do not bill, chase or flag anything in those periods.
 - Drives: `miles_method` says how the MILES were found (gps = recorded drive, routed = road route, estimate = straight
   line x1.25); `minutes_estimated` says the MINUTES are a guess because the phone sent no location for part of the trip.
   They measure different things, so one can be an estimate while the other is not.
