@@ -135,8 +135,8 @@ clean, text-based and unambiguous. No screenshots of maps as the only source of 
 ## Places (home / office / vendors)
 - `known_sites.kind` is client | home | office | vendor; `default_status` is Draft or Personal.
   Stops detected on a home/office/vendor place are pre-filled with its name and (for Home) pre-marked
-  Personal, but work can still be done there: the user flips the stop to Confirmed. Clients are never
-  auto-filled. Places are added from a stop, from the phone's last position, or by address search.
+  Personal, but work can still be done there: the user flips the stop to Confirmed. Clients are
+  filled in too since 2026-12-24 (see Fewer taps per stop, last section). Places are added from a stop, from the phone's last position, or by address search.
 - A stop's field is labelled "Work performed" everywhere user-facing (UI, PDF, JSON export key
   `work_performed`); the database column stays `notes`.
 
@@ -1031,3 +1031,32 @@ Replaces Pushover over time. `app/webpush.py`, `app/notify.py`, `app/static/sw.j
   (Vacation)." instead of "No stops" for those days; a day's summary lists "Off work 13:00 to 15:00 (...), unpaid".
 - Not done: the `/api/status` dashboard metrics (fixed at six) do not show off work.
 
+
+## Fewer taps per stop (built 2026-12-24, the user's approval of the stop screen review, phase 1)
+- **Saved clients are filled in on arrival** (`service.apply_places`, `known.clients_at`): an untouched, untyped Draft stop
+  (not a short one) inside the radius of exactly one saved client gets its name, address and Job. Home / office / vendor
+  places win over a client; old addresses never count. With two or more clients there the card asks ("At <client>"
+  buttons, payload `clients_here`). Picking Job on an unnamed stop does the same. The stop stays Draft.
+- **`stops.auto_fill`** (JSON) remembers what JobHub filled in: `site` (the client), `cal` {uid, field: value}, `no` (a client
+  you said you were not at). Payload `filled` {place, calendar} drives "Filled in from your saved place and the 10:00
+  appointment. **Not here?**" on the card and sheet. `POST /api/stops/<id>/not-here` takes the client and the untouched
+  appointment values off, keeps notes / parts / photos, and never puts that client back. Picking another type (Lunch,
+  Vendor...) also takes a filled-in client off; picking Job again brings it back. A name you typed is never touched.
+- **Appointment details** (`_fill_calendar`, at the end of `day_payload`): a Draft job that matches an appointment by name or
+  address (not by time alone) gets its category, ticket and estimate in its empty fields, each once: a field you clear
+  stays clear. If the appointment turns out to be another stop's, values it left untouched are taken back. This replaced
+  "Confirm as <client>", which filled only the name and so hid "Use calendar".
+- **No one-tap confirm for jobs**: `suggestion` (Confirm all known on Reports) covers vendors, offices and home only. A stop is
+  green with ✓ only when it is confirmed and nothing is missing (`isDone`, day.js); a vendor or office with nothing missing
+  has **✓ Finish** on its card.
+- **Finish bar** at the bottom of the sheet, always on screen. Job: Complete / Return visit / Waiting for parts / Waiting for
+  customer finish the stop in one tap, or jump to what is missing. Other types: Finish stop. Close saves. `saveAll` waits for
+  a save already running (leaving Work performed starts one), so the tap is never dropped.
+- **Undo** after Finish (day toolbar): `POST /api/stops/<id>/unfinish {status, visit_result, follow_up_id}` puts back the status
+  and result and deletes the follow-up Finish added (never one of yours); everything else stays. An optional due date for
+  that follow-up is asked there too.
+- **Types on the card**: Job, Fill-up, Break, Lunch, Personal, More… (short stops keep Start job / Other type). The Home page's Now
+  card has the same buttons for a stop with no type, and opens the sheet.
+- **Hide map / Show map** on the bar under the map (phone layout only, remembered per phone, `jobhub.mapFolded`).
+- The open sheet takes over fields the server filled in (`adoptFilled`), or its next save would blank them.
+- Reports and both JSON formats are unchanged.

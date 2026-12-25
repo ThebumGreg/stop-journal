@@ -255,3 +255,14 @@ Needs section 10 done (the https address) and iOS 16.4 or later.
 - [ ] On a day with an Out of office event: the Day page shows "Off work … (Out of office, from your calendar)", stops
       in that time are Personal, and the report lists Off work (unpaid). A range report says "Day off: … (Vacation)".
 
+
+## 20. Fewer taps per stop (built 2026-12-24)
+- [ ] Update the server (section 1), reload the browser and reopen the phone app.
+- [ ] Drive to a saved client: after about 10 minutes the stop has its name and Job by itself, and says "Filled in from your
+      saved place". With an Outlook appointment there, the category, ticket and estimate are filled in too.
+- [ ] On a stop filled in wrongly, tap **Not here?**: the name goes, your notes stay, and it does not come back.
+- [ ] In a building with two saved clients, the card asks "At ..." for each.
+- [ ] Type Work performed, then tap **Complete** right away: the stop is finished. Tap **Undo**: it is open again.
+- [ ] Tap **Return visit** on another stop: a due date box shows at the top (optional).
+- [ ] On a lunch stop, tap **Lunch** on the card: done in one tap.
+- [ ] Day page on the phone: **Hide map**, close and reopen the app (still hidden), then **Show map**.

@@ -50,7 +50,8 @@ def build(conn, cfg, date, now, live=None, search=None):
     out = {
         "date": date, "now": now, "now_text": clock(now), "tz": cfg.app_tz, "day_url": f"/day/{date}",
         "live": live,
-        "here": ({"id": here["id"], "num": num[here["id"]], "name": here["business_name"] or service.STOP_TYPES.get(here["stop_type"], "Stop"),
+        "here": ({"id": here["id"], "num": num[here["id"]], "stop_type": here["stop_type"],
+                  "name": here["business_name"] or service.STOP_TYPES.get(here["stop_type"], "a new stop"),
                   "since": here["arrive"], "minutes": round((now - here["arrive_ts"]) / 60),
                   "needs": here["needs"], "url": f"/day/{date}?stop={here['id']}"} if here else None),
         "today": {"stops": len(work), "finished": len(work) - len(unfinished),

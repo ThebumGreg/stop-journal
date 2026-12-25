@@ -57,6 +57,7 @@ async function api(method, url, body) {
 }
 
 function applyDay(d) {
+  adoptFilled(d.stops);
   S.stops = d.stops; S.drives = d.drives; S.totals = d.totals; S.undo = d.undo || null;
   S.marks = d.marks || {}; S.endDay = d.end_day || null; S.startStop = d.start_stop_id || null; S.dayStatus = d.day_status || null; S.autoMin = d.auto_sync_min;
   S.offWork = d.off_work || []; S.dayOff = !!d.day_off;
@@ -64,6 +65,23 @@ function applyDay(d) {
   S.cal = d.calendar || []; S.calErr = d.calendar_error || '';
   if (d.followup_owners) S.owners = d.followup_owners;
 }
+
+// The server can fill in fields by itself (a saved client, an appointment's ticket): the open sheet takes them over,
+// unless you changed that field, or its next save would put the old value back.
+function adoptFilled(stops) {
+  const old = sheet.id && curStop(), now = old && stops.find(x => x.id === old.id);
+  if (!now) return;
+  FIELDS.forEach(k => {
+    if (k === 'arrive' || k === 'depart') return;            // refreshSheet does the times
+    if (sheet.vals[k] !== old[k] || now[k] === old[k]) return;
+    sheet.vals[k] = now[k];
+    const inp = (sh.inputs || {})[k] || {work_category: sh.cat}[k];
+    if (inp) inp.value = now[k] == null ? '' : now[k];
+  });
+}
+// finished = confirmed (gas: has a total) with nothing missing; only then is a stop green
+const isDone = s => !(s.needs || []).length && (s.stop_type === 'gas' || s.status === 'Confirmed');
+const stClass = s => 'st-' + (s.status === 'Confirmed' && !isDone(s) ? 'Draft' : s.status);
 
 // Run a mutation; on success re-render, on failure show the message.
 async function run(fn, errEl, onOk) {
@@ -88,7 +106,7 @@ function setSel(id, pan) {
     if (pin) pin.classList.toggle('sel', on);
     if (on) m.dragging.enable(); else m.dragging.disable();
   });
-  if (pan && markers[id]) map.setView(markers[id].getLatLng(), Math.max(map.getZoom(), 16));
+  if (pan && markers[id] && !mapFolded()) map.setView(markers[id].getLatLng(), Math.max(map.getZoom(), 16));
 }
 
 function setOpen(id, open) {
@@ -101,7 +119,7 @@ function addMarker(s, i) {
   if (s.lat == null) return;
   const faded = s.kind === 'short' && s.status !== 'Confirmed';
   const icon = L.divIcon({className: '', iconSize: [30, 30], iconAnchor: [15, 15],
-    html: '<div class="pin st-' + s.status + (faded ? ' short' : '') + (S.sel === s.id ? ' sel' : '') +
+    html: '<div class="pin ' + stClass(s) + (faded ? ' short' : '') + (S.sel === s.id ? ' sel' : '') +
           '">' + (i + 1) + '</div>'});
   const m = L.marker([s.lat, s.lon], {icon, draggable: true}).addTo(pathLayer);
   if (S.sel !== s.id) m.dragging.disable();
@@ -483,8 +501,8 @@ function boughtBlock(s, err) {
 }
 
 // ---- the stop sheet (slides up over the day) ------------------------------------
-// One place for everything about a stop, top to bottom: (1) what it is and where/when, (2) the work, (3) Finish.
-// Typed fields autosave a moment after you stop typing (and when you leave a field); a status line says whether
+// One place for everything about a stop, top to bottom: (1) what it is and where/when, (2) the work, (3) Finish (a bar
+// that stays on screen). Typed fields autosave a moment after you stop typing (and when you leave a field); a status line says whether
 // what you typed is saved. Parts, expenses, photos and follow-ups save as they are added.
 // Finish checks what the stop's type needs, saves the visit result and confirms the stop. It does not set the
 // departure: that keeps following the GPS until you type it or tap Leaving now, so you can finish before driving off.
@@ -499,7 +517,7 @@ const TYPES = [['job', 'Job'], ['vendor', 'Vendor'], ['office', 'Office'], ['gas
 const TYPE_LABEL = Object.fromEntries(TYPES);
 const CONFIRMABLE = ['job', 'vendor', 'office'];
 const SHEET_TYPES = CONFIRMABLE.concat(['gas']);     // lunch, personal and traffic need no sheet
-const sheet = {id: null, vals: {}, timer: null, saving: false, again: false, failed: false, due: ''};
+const sheet = {id: null, vals: {}, timer: null, saving: false, again: false, failed: false};
 const backEl = el('div', 'sheet-back'), sheetEl = el('div', 'sheet');
 backEl.hidden = sheetEl.hidden = true;
 document.body.append(backEl, sheetEl);
@@ -613,10 +631,16 @@ async function saveSheet() {
   return !sheet.failed && !sheetDirty();
 }
 
+// Leaving a field starts a save; a tap on Finish or Close right after it waits for that one instead of being dropped.
+async function saveAll() {
+  for (let i = 0; sheet.saving && i < 300; i++) await new Promise(r => setTimeout(r, 50));
+  return saveSheet();
+}
+
 // Closing always goes back to the list, on this stop.
 async function closeSheet(force) {
   if (!force && sheet.id) {
-    const ok = await saveSheet();
+    const ok = await saveAll();
     // without signal the typing is kept on the phone and sent later, so closing is safe
     if (!ok && !sheet.offline && !confirm('Your changes could not be saved yet. Close anyway?')) return;
   }
@@ -985,11 +1009,11 @@ function openSheet(id) {
   const s = S.stops.find(x => x.id === id);
   if (!s) return;
   if (!SHEET_TYPES.includes(s.stop_type)) { setOpen(id, true); setSel(id, true); return; }
-  sheet.id = id; sheet.failed = false; sheet.again = false; sheet.due = '';
+  sheet.id = id; sheet.failed = false; sheet.again = false;
   sheet.vals = {};
   FIELDS.forEach(k => { sheet.vals[k] = s[k]; });
   sheet.offline = false;
-  sh = {everSaved: false};
+  sh = {everSaved: false, before: {status: s.status, visit_result: s.visit_result}};      // before: for Undo of Finish
   sheetEl.replaceChildren();
   const type = s.stop_type;
   const v = sheet.vals;
@@ -1034,7 +1058,7 @@ function openSheet(id) {
   depIn.onchange = () => { v.depart = depIn.value; saveSheet(); };
   sh.arr = arrIn; sh.dep = depIn;
   const times = el('div', 'two'); times.append(labeled('Arrived', arrIn), labeled('Left', depIn));
-  sh.here = el('div');
+  sh.here = el('div'); sh.filled = el('div');
   sh.left = el('div', 'leftline');
   sh.cal = el('div');
   sh.useCal = c => {
@@ -1056,7 +1080,7 @@ function openSheet(id) {
   edit_.onclick = () => { sh.what.hidden = !sh.what.hidden; edit_.textContent = sh.what.hidden ? '✎ Edit' : 'Done'; };
   sh.sumEdit = edit_;
   sh.sum.append(sh.sumText, edit_);
-  sec1.append(el('h3', null, '1 · What and where'), sh.sum, sh.here, sh.cal, sh.what);
+  sec1.append(el('h3', null, '1 · What and where'), sh.sum, sh.filled, sh.here, sh.cal, sh.what);
 
   // (2) the work
   const sec2 = el('section', 'sec');
@@ -1113,30 +1137,30 @@ function openSheet(id) {
     sec2.append(sh.photos, det);
   }
 
-  // (3) finish
-  const sec3 = el('section', 'sec');
-  sec3.append(el('h3', null, '3 · Finish'));
+  // (3) finish: a bar that stays at the bottom of the sheet. On a job, tapping how the visit ended finishes the stop.
+  sh.invoice = el('section', 'sec');
+  const bar = el('div', 'finishbar');
+  sh.barHint = el('div', 'hint');
+  bar.append(sh.barHint);
   if (type === 'job') {
     const res = el('div', 'seg res');
     sh.resBtns = RESULTS.map(([k, t]) => {
       const b = el('button', null, t); b.type = 'button';
-      b.onclick = () => { v.visit_result = k; paintResult(); saveSheet(); };
+      b.onclick = () => { v.visit_result = k; paintResult(); finishStop(); };
       res.append(b);
       return [k, b];
     });
-    const due = el('input'); due.type = 'date';
-    due.onchange = () => { sheet.due = due.value; };
-    sh.dueBox = labeled('Due date for the follow-up (optional)', due);
     sh.res = res;
-    sec3.append(labeled('Visit result', res), sh.dueBox);
+    bar.append(res);
   }
   sh.needs = el('div', 'needs');
   sh.finish = el('div', 'finish');
-  sec3.append(sh.needs, sh.finish);
+  bar.append(sh.needs, sh.finish);
 
   const body = el('div', 'sheet-body');
-  body.append(sh.stat, sh.err, sec1, sec2, sec3);
-  sheetEl.append(top, body);
+  body.append(sh.stat, sec1, sec2, sh.invoice);
+  bar.prepend(sh.err);
+  sheetEl.append(top, body, bar);
   refreshSheet();
   setStat('clean');
   backEl.hidden = sheetEl.hidden = false;
@@ -1168,7 +1192,6 @@ function restoreDraft(s) {
 function paintResult() {
   if (!sh.resBtns) return;
   sh.resBtns.forEach(([k, b]) => b.classList.toggle('on', sheet.vals.visit_result === k));
-  sh.dueBox.hidden = !['return', 'waiting_parts', 'waiting_customer'].includes(sheet.vals.visit_result);
 }
 
 function jumpTo(need) {
@@ -1184,19 +1207,24 @@ function jumpTo(need) {
 async function finishStop() {
   const s = curStop();
   if (!s) return;
-  if (!(await saveSheet())) return;
-  const body = {};
-  if (s.stop_type === 'job') { body.visit_result = sheet.vals.visit_result || ''; if (sheet.due) body.due = sheet.due; }
+  if (!(await saveAll())) return;
+  const body = {}, was = sh.before, wasDone = isDone(s), had = new Set((s.follow_ups || []).map(f => f.id));
+  if (s.stop_type === 'job') body.visit_result = sheet.vals.visit_result || '';
   try {
     applyDay(await api('POST', '/api/stops/' + s.id + '/finish', body));
   } catch (e) {
-    sh.err.textContent = e.message;
+    sh.err.textContent = /^Still needed/.test(e.message) ? '' : e.message;      // the bar already lists what is missing
     render(false);
     const first = ((curStop() || {}).needs || [])[0];
     if (first) jumpTo(first);
     return;
   }
-  S.flash = 'Stop ' + stopNum(s) + ' finished.';
+  const now = curStop();
+  const fresh = now && (now.follow_ups || []).find(f => !had.has(f.id));      // "Return visit" / "Waiting on …"
+  if (wasDone) { render(false); return; }              // already finished: only the visit result changed
+  S.flash = 'Stop ' + (now ? stopNum(now) + ' ' : '') + 'finished.';
+  S.flashUndo = s.stop_type === 'gas' ? null : {id: s.id, ...was, follow_up_id: fresh ? fresh.id : null};
+  S.flashDue = fresh ? {id: fresh.id, text: fresh.text} : null;
   // the next stop that still needs something: later ones first, then earlier ones
   const i = S.stops.findIndex(x => x.id === s.id);
   const open_ = x => x.id !== s.id && x.kind === 'stop' && (!x.stop_type || (SHEET_TYPES.includes(x.stop_type) &&
@@ -1236,6 +1264,7 @@ function refreshSheet() {
   sh.sumText.textContent = [TYPE_LABEL[s.stop_type], s.business_name || 'No name yet', s.address,
                             s.arrive + '–' + (s.here_now ? 'now' : s.depart)].filter(Boolean).join(' · ');
   sh.sum.hidden = !s.business_name;
+  sh.filled.replaceChildren(...filledLine(s, sh.err));
   if (!s.business_name) sh.what.hidden = false;
   // "Left": following the GPS, or a time you set (with a way back)
   sh.left.replaceChildren();
@@ -1275,8 +1304,10 @@ function refreshSheet() {
                             ...photoBox(s, sh.err));
   paintResult();
   // what is still needed, from the server (the same check Finish uses)
-  const needs = (s.needs || []).filter(n => !(n === 'visit result' && sheet.vals.visit_result));
-  const done = !needs.length && (s.stop_type === 'gas' || s.status === 'Confirmed');
+  const needs = (s.needs || []).filter(n => n !== 'visit result');       // the buttons in the bar ask for that one
+  const done = isDone(s), job = s.stop_type === 'job';
+  sh.barHint.textContent = done ? '' : job ? 'How did it end? One tap finishes the stop.' : '';
+  sh.barHint.hidden = !sh.barHint.textContent;
   sh.needs.replaceChildren();
   if (needs.length) {
     sh.needs.append(el('span', 'need', 'Still needed: '));
@@ -1285,21 +1316,22 @@ function refreshSheet() {
       sh.needs.append(a);
       if (k < needs.length - 1) sh.needs.append(', ');
     });
-  } else if (!done) {
+  } else if (!done && !job) {
     sh.needs.append(el('span', 'ready', 'Ready to finish.'));
   }
+  sh.needs.hidden = !sh.needs.childNodes.length;
   sh.finish.replaceChildren();
   if (done) {
     sh.finish.append(el('div', 'done', '✓ Finished. Changes you make here still save.'));
-    if (s.stop_type === 'job' && s.work_category === 'Time & Material') sh.finish.append(invoiceBlock(s, sh.err));
-    const c = el('button', 'primary wide', 'Close'); c.type = 'button'; c.onclick = () => closeSheet();
-    sh.finish.append(c);
-  } else {
+  } else if (!job) {
     const fin = el('button', 'primary wide' + (needs.length ? ' notready' : ''), 'Finish stop ✓'); fin.type = 'button';
     fin.onclick = finishStop;
-    const later = el('button', 'wide', 'Save & close (finish later)'); later.type = 'button'; later.onclick = () => closeSheet();
-    sh.finish.append(fin, later);
+    sh.finish.append(fin);
   }
+  sh.finish.hidden = !sh.finish.childNodes.length;
+  sh.invoice.replaceChildren();
+  if (done && job && s.work_category === 'Time & Material') sh.invoice.append(invoiceBlock(s, sh.err));
+  sh.invoice.hidden = !sh.invoice.childNodes.length;
   sh.tools.replaceChildren(toolsBlock(s, sh.err, true));
 }
 
@@ -1391,14 +1423,14 @@ function cardTitle(s) {
 function chipText(s) {
   const t = TYPE_LABEL[s.stop_type];
   if (!t) return 'No type';
-  if (CONFIRMABLE.includes(s.stop_type)) return t + (s.status === 'Confirmed' ? ' ✓' : ' · Draft');
+  if (CONFIRMABLE.includes(s.stop_type)) return t + (isDone(s) ? ' ✓' : s.status === 'Confirmed' ? ' · Not finished' : ' · Draft');
   return t;
 }
 
 // The card is a summary with one main button; the sheet does the rest. Lunch, Personal, Traffic and stops with
 // no type yet open a small area on the card instead (type buttons, times, stop tools).
 function stopCard(s, i) {
-  const card = el('div', 'card st-' + s.status + (s.kind === 'short' ? ' short' : ''));
+  const card = el('div', 'card ' + stClass(s) + (s.kind === 'short' ? ' short' : ''));
   card.dataset.id = s.id;
   if (S.sel === s.id) card.classList.add('sel');
   const sheetType = SHEET_TYPES.includes(s.stop_type);
@@ -1416,6 +1448,7 @@ function stopCard(s, i) {
   const needs = (s.needs || []).filter(n => n !== 'stop type');
   if (needs.length && sheetType) body.append(el('div', 'need', 'Needs ' + needs.join(', ')));
   if (s.here_now) body.append(el('div', 'here', '● Here now'));
+  body.append(...filledLine(s, null));
 
   const btns = el('div', 'cardacts');
   const stop = fn => ev => { ev.stopPropagation(); fn(); };
@@ -1429,6 +1462,23 @@ function stopCard(s, i) {
     const j = el('button', null, 'Job here'); j.type = 'button';
     j.onclick = stop(() => setType(s, 'job'));
     btns.append(g, p, j);
+  } else if (!s.stop_type && s.kind !== 'short') {      // the usual types, one tap each; More has the rest
+    (s.clients_here || []).forEach(c => {                // several saved clients fit here: which one?
+      const b = el('button', 'primary', 'At ' + c.name); b.type = 'button';
+      b.onclick = stop(() => run(() => api('PATCH', '/api/stops/' + s.id, {stop_type: 'job', business_name: c.name,
+        address: c.address, known_site_id: c.id, category: 'place=client'}), null, () => { setTimeout(() => openSheet(s.id), 0); }));
+      btns.append(b);
+    });
+    const quick = el('div', 'quicktypes');
+    [['job', 'Job'], ['gas', 'Fill-up'], ['break', 'Break'], ['lunch', 'Lunch'], ['personal', 'Personal']].forEach(([k, t]) => {
+      const b = el('button', null, t); b.type = 'button';
+      b.onclick = stop(() => setType(s, k));
+      quick.append(b);
+    });
+    const more = el('button', null, 'More…'); more.type = 'button';
+    more.onclick = stop(() => { setOpen(s.id, !S.open.has(s.id)); setSel(s.id, true); });
+    quick.append(more);
+    btns.append(quick);
   } else if (!s.stop_type) {
     const go = el('button', 'primary', 'Start job'); go.type = 'button';
     go.onclick = stop(() => setType(s, 'job'));
@@ -1436,8 +1486,16 @@ function stopCard(s, i) {
     other.onclick = stop(() => { setOpen(s.id, !S.open.has(s.id)); setSel(s.id, true); });
     btns.append(go, other);
   } else if (sheetType) {
-    const finished = !needs.length && (s.stop_type === 'gas' || s.status === 'Confirmed');
-    const go = el('button', finished ? null : 'primary',
+    const finished = isDone(s);
+    if (!finished && !needs.length && (s.stop_type === 'vendor' || s.stop_type === 'office')) {     // nothing missing
+      const f = el('button', 'primary', '✓ Finish'); f.type = 'button';
+      f.onclick = stop(() => run(() => api('POST', '/api/stops/' + s.id + '/finish', {}), null, () => {
+        S.flash = 'Stop ' + (i + 1) + ' finished.'; S.flashNext = null; S.flashDue = null;
+        S.flashUndo = {id: s.id, status: s.status, visit_result: s.visit_result};
+      }));
+      btns.append(f);
+    }
+    const go = el('button', finished || btns.childNodes.length ? null : 'primary',
                   finished ? 'Review ›' : s.stop_type === 'gas' ? 'Fill-up ›' : 'Continue ›');
     go.type = 'button';
     go.onclick = stop(() => { setSel(s.id, true); openSheet(s.id); });
@@ -1456,13 +1514,7 @@ function stopCard(s, i) {
       if (!s.stop_type) body.stop_type = 'job';
       run(() => api('PATCH', '/api/stops/' + s.id, body), null, () => { if (!s.stop_type) setTimeout(() => openSheet(s.id), 0); });
     });
-    btns.append(cb);
-  }
-  if (s.suggest && s.status === 'Draft') {
-    const q = el('button', 'quick', (s.business_name ? 'Confirm ' : 'Confirm as ') + s.suggest.name); q.type = 'button';
-    q.title = 'A saved place: confirm it in one tap (add the notes later)';
-    q.onclick = stop(() => run(() => api('POST', '/api/stops/' + s.id + '/confirm-known'), null));
-    btns.append(q);
+    btns.prepend(cb);
   }
   if (s.vendor_hint && s.stop_type !== 'vendor' && s.status !== 'Confirmed') {
     const vb = el('button', 'quick', 'Save as Vendor'); vb.type = 'button';
@@ -1485,6 +1537,28 @@ function stopCard(s, i) {
   if (!sheetType) buildEdit(edit, s);
   card.append(head, edit);
   return card;
+}
+
+// "Filled in from your saved place and the 10:00 appointment. Not here?"
+function filledLine(s, err) {
+  const f = s.filled;
+  if (!f) return [];
+  const from = [f.place ? 'your saved place' : '', f.calendar ? 'the ' + f.calendar + ' appointment' : ''].filter(Boolean).join(' and ');
+  const line = el('div', 'hint filled', 'Filled in from ' + from + '. ');
+  if (f.place) {
+    const b = el('button', 'link', 'Not here?'); b.type = 'button';
+    b.title = 'Take this client off the stop; what you wrote stays';
+    b.onclick = async ev => {
+      ev.stopPropagation();
+      const inSheet = sheet.id === s.id;
+      if (inSheet && !(await saveAll())) return;
+      await run(() => api('POST', '/api/stops/' + s.id + '/not-here'), err, () => {
+        if (inSheet) { sheet.id = null; sheetEl.hidden = backEl.hidden = true; sheetEl.replaceChildren(); document.body.classList.remove('sheet-open'); }
+      });
+    };
+    line.append(b);
+  }
+  return [line];
 }
 
 async function markHere(s, which, err) {
@@ -1837,6 +1911,21 @@ function toolbar() {
   }
   mk('+ Add stop', () => { S.tool = S.tool === 'add' ? null : 'add'; render(false); });
   if (S.flash) bar.append(el('span', 'hint flash', S.flash));
+  const un = S.flash && S.flashUndo;
+  if (un) {
+    const b = el('button', 'undo', 'Undo'); b.type = 'button';
+    b.onclick = () => run(() => api('POST', '/api/stops/' + un.id + '/unfinish',
+      {status: un.status, visit_result: un.visit_result, follow_up_id: un.follow_up_id}), null,
+      () => { S.flash = 'Stop reopened.'; S.flashUndo = S.flashDue = S.flashNext = null; });
+    bar.append(b);
+  }
+  if (S.flash && S.flashDue) {
+    const d = el('input'); d.type = 'date';
+    const fu = S.flashDue;
+    d.onchange = () => run(() => api('PATCH', '/api/follow-ups/' + fu.id, {due: d.value}), null, () => { S.flashDue = null; });
+    const w = labeled(fu.text + ': due (optional)', d); w.className = 'flashdue';
+    bar.append(w);
+  }
   const nx = S.flash && S.flashNext && S.stops.find(x => x.id === S.flashNext);
   if (nx) {
     const need = !nx.stop_type ? 'needs a type' : (nx.needs || []).length ? 'needs ' + nx.needs.join(', ') : 'not finished';
@@ -1910,6 +1999,8 @@ function addForm() {
 }
 
 // ---- render ------------------------------------------------------------
+const mapFolded = () => document.getElementById('main').classList.contains('map-folded') && window.matchMedia('(max-width:700px)').matches;
+function fitMap() { if (S.bounds && S.bounds.length && !mapFolded()) map.fitBounds(S.bounds, {padding: [30, 30]}); }
 function render(fit) {
   const keep = listEl.scrollTop;
   pathLayer.clearLayers(); candLayer.clearLayers(); markers = {};
@@ -1934,7 +2025,8 @@ function render(fit) {
     const dr = S.drives.find(x => x.from_stop_id === s.id);
     if (dr) listEl.append(driveRow(dr));
   });
-  if (fit && bounds.length) map.fitBounds(bounds, {padding: [30, 30]});
+  S.bounds = bounds;
+  if (fit) fitMap();
   listEl.scrollTop = keep;
   const t = S.totals || {};
   const drafts = t.draft ? ' · ' + t.draft + ' draft' + (t.draft_short ? ' (+' + t.draft_short + ' short)' : '') : '';
@@ -1974,7 +2066,7 @@ async function load() {
   document.getElementById('toolslink').href = '/tools?date=' + S.date;
   history.replaceState(null, '', '/day/' + S.date);
   if (sheet.id) await closeSheet();
-  S.tool = null; S.sel = null; S.flash = ''; S.flashNext = null; S.drafts = {}; S.open.clear(); S.openDrives.clear();
+  S.tool = null; S.sel = null; S.flash = ''; S.flashNext = S.flashUndo = S.flashDue = null; S.drafts = {}; S.open.clear(); S.openDrives.clear();
   pathLayer.clearLayers(); candLayer.clearLayers(); markers = {};
   const m = el('div', null, 'Loading…'); m.id = 'msg'; listEl.replaceChildren(m);
   try {
@@ -2047,8 +2139,28 @@ dateEl.onchange = load;
   const saved = store.get();
   if (saved) apply(parseFloat(saved));
 
+  // phone: Hide map / Show map on the bar, remembered on this phone
+  const fold = document.getElementById('mapfold');
+  const setFold = on => {
+    main.classList.toggle('map-folded', on);
+    fold.textContent = on ? 'Show map ▾' : 'Hide map ▴';
+    fold.setAttribute('aria-expanded', String(!on));
+  };
+  let folded = false;
+  try { folded = localStorage.getItem('jobhub.mapFolded') === '1'; } catch (e) { /* private mode */ }
+  setFold(folded);
+  fold.addEventListener('pointerdown', e => e.stopPropagation());        // not the start of a drag
+  fold.addEventListener('pointerup', e => e.stopPropagation());
+  fold.addEventListener('keydown', e => e.stopPropagation());
+  fold.onclick = () => {
+    const on = !main.classList.contains('map-folded');
+    setFold(on);
+    try { localStorage.setItem('jobhub.mapFolded', on ? '1' : '0'); } catch (e) { /* private mode */ }
+    if (!on) { map.invalidateSize({pan: false}); fitMap(); }
+  };
+
   let dragging = false, moved = false, lastTap = 0;
-  bar.addEventListener('pointerdown', e => { dragging = true; moved = false; bar.setPointerCapture(e.pointerId); e.preventDefault(); });
+  bar.addEventListener('pointerdown', e => { if (mapFolded()) return; dragging = true; moved = false; bar.setPointerCapture(e.pointerId); e.preventDefault(); });
   bar.addEventListener('pointermove', e => {
     if (!dragging) return;
     moved = true;
@@ -2058,6 +2170,7 @@ dateEl.onchange = load;
   });
   const stop = () => { if (dragging) { dragging = false; if (moved) store.set(String(current())); } };
   bar.addEventListener('pointerup', () => {
+    if (!dragging) return;
     const now = Date.now();
     if (!moved && now - lastTap < 350) reset();   // double-tap (iOS has no reliable dblclick)
     lastTap = moved ? 0 : now;
@@ -2066,7 +2179,7 @@ dateEl.onchange = load;
   bar.addEventListener('pointercancel', stop);
   bar.addEventListener('keydown', e => {   // keyboard: arrow keys nudge the split
     const step = e.key === 'ArrowUp' || e.key === 'ArrowLeft' ? -4 : e.key === 'ArrowDown' || e.key === 'ArrowRight' ? 4 : 0;
-    if (!step) return;
+    if (!step || mapFolded()) return;
     e.preventDefault();
     apply(current() + (narrow() ? step : step * 8)); store.set(String(current()));
   });

@@ -90,9 +90,8 @@ def test_work_at_home_still_possible(tmp_path):
     assert r.json["totals"]["confirmed"] == 1
 
 
-def test_clients_and_edited_stops_are_not_auto_filled(tmp_path):
+def test_edited_stops_are_not_auto_filled(tmp_path):
     c, _ = make(tmp_path)
-    place(c, name="Client A", kind="client")
     first = stops(c)[0]
     assert first["business_name"] == "" and first["status"] == "Draft"
     c.patch(f"/api/stops/{first['id']}", json={"notes": "hand edited"})

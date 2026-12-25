@@ -21,6 +21,20 @@ function nowCard(d) {
   if (d.here) {
     const h = d.here;
     const a = el('a', 'btn primary go', 'Open this stop'); a.href = h.url;
+    if (!h.stop_type) {              // what is it? One tap here, no trip to the day list
+      const row = el('div', 'types'), err = el('div', 'err');
+      [['job', 'Job'], ['gas', 'Fill-up'], ['break', 'Break'], ['lunch', 'Lunch'], ['personal', 'Personal']].forEach(([k, t]) => {
+        const b = el('button', null, t); b.type = 'button';
+        b.onclick = async () => {
+          try { await post('PATCH', '/api/stops/' + h.id, {stop_type: k}); } catch (e) { err.textContent = e.message; return; }
+          if (k === 'job' || k === 'gas') location.href = h.url; else load(true);
+        };
+        row.append(b);
+      });
+      const more = el('a', 'btn', 'More…'); more.href = h.url;
+      row.append(more);
+      return card('Now', el('div', 'big', 'At ' + h.name), el('div', 'sub', 'Since ' + h.since + ' (' + dur(h.minutes) + '). What is this stop?'), row, err);
+    }
     return card('Now', el('div', 'big', 'At ' + h.name),
                 el('div', 'sub', 'Since ' + h.since + ' (' + dur(h.minutes) + ')' + (h.needs.length ? ' · ' + needsText(h.needs) : ' · finished')), a);
   }
