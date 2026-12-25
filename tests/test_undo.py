@@ -81,7 +81,7 @@ def test_confirm_known_single_and_bulk_with_undo(tmp_path):
     d0 = day(c)
     assert all(s["suggest"] is None for s in d0["stops"])      # nothing saved yet
     first, second = d0["stops"][0], d0["stops"][1]
-    c.post("/api/places", json={"name": "Acme Co", "kind": "client", "lat": first["lat"],
+    c.post("/api/places", json={"name": "Acme Co", "kind": "office", "lat": first["lat"],
                                 "lon": first["lon"], "address": "1 Dock Rd"})
     c.post("/api/places", json={"name": "Shop", "kind": "vendor", "lat": second["lat"],
                                 "lon": second["lon"]})

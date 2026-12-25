@@ -395,6 +395,17 @@ def match_any(conn, lat, lon):
     return best
 
 
+def clients_at(conn, lat, lon):
+    """The saved clients whose radius covers the point, nearest first (not old addresses)."""
+    out = []
+    for r in conn.execute("SELECT * FROM known_sites WHERE COALESCE(kind,'client')='client' AND lat IS NOT NULL "
+                          "AND COALESCE(old_address,0)=0"):
+        d = haversine_m(lat, lon, r["lat"], r["lon"])
+        if d <= (r["radius_m"] or DEFAULT_SITE_RADIUS_M):
+            out.append((d, r["id"], r))
+    return [r for _, _, r in sorted(out, key=lambda x: x[:2])]
+
+
 def match_place(conn, lat, lon):
     """Nearest home/office/vendor place whose own radius covers the point, or None."""
     best, best_d = None, None

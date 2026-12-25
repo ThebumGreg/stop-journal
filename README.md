@@ -13,8 +13,9 @@ Single user. Your location data stays on your own server.
 - Suggests the business at each stop (your own known sites first, then OpenStreetMap, then Google
   only if you enable it) and learns from what you confirm.
 - Per stop: first pick **what the stop is** (Job, Vendor, Office, Gas, Lunch, Personal, Traffic); the card then shows only
-  what that type needs, and fields save on their own. Jobs, vendors and office stops have one **Confirm** button that says
-  what is still missing. Job and Vendor stops can pick from your saved clients or vendors; choosing Office (or Personal at
+  what that type needs, and fields save on their own. A bar at the bottom of the stop
+  finishes it in one tap (with Undo) or jumps to what is still missing. A saved client you stop at is filled in by itself,
+  with the category, ticket and estimate of the matching appointment; **Not here?** takes it off. Job and Vendor stops can pick from your saved clients or vendors; choosing Office (or Personal at
   Home) fills in the saved place. Business, address, times, drag-to-move pin, **work performed**, **parts used**, **photos and
   receipts**. Split, merge, delete, or add a stop by hand.
 - **Gas** stops log gallons, total and odometer (the time at the pump counts as drive time); the Truck page's **Fuel**
@@ -67,7 +68,7 @@ Single user. Your location data stays on your own server.
 - Tag a stop **Lunch** (left out, by time only) or **Traffic** (a slow-down: its minutes count as drive time). Export is blocked until no stop is left in Draft.
 - **Day complete** badge on the day page (Start and End day set, every work stop finished) and **▶ Start day / ■ End
   day** tags on the stops where the day started and ended. A phone that goes quiet while parked still makes a stop.
-- **Start day / End day** buttons (either can be used alone; any stop can also be made the start or end, and **End at home** adds a basic Home stop), **one-tap confirm** for saved places (and Confirm all known),
+- **Start day / End day** buttons (either can be used alone; any stop can also be made the start or end, and **End at home** adds a basic Home stop), **one-tap finish** for saved vendors and offices (and Confirm all known),
   "usual parts" per business, and **Undo** for delete, merge, split and re-detect.
 - A **Notes & parts** sheet per stop slides up for the work performed, category, job/ticket reference, parts, expenses (parking,
   tolls) and follow-ups, with autosave and a Saved / Unsaved line. The report adds hours by category, expenses and follow-ups, and

@@ -1088,6 +1088,14 @@ def create_app(cfg=None, client=None, provider=None, start_background=None):
     def stop_finish(sid):
         return mutate(service.finish_stop, sid, request.get_json(silent=True) or {})
 
+    @app.post("/api/stops/<int:sid>/unfinish")
+    def stop_unfinish(sid):
+        return mutate(service.unfinish, sid, request.get_json(silent=True) or {})
+
+    @app.post("/api/stops/<int:sid>/not-here")
+    def stop_not_here(sid):
+        return mutate(service.not_here, sid)
+
     @app.post("/api/stops/<int:sid>/follow-ups")
     def followup_add(sid):
         return mutate(service.add_followup, sid, request.get_json(silent=True) or {})

@@ -120,7 +120,7 @@ and add or update a section there when you build something. This file holds only
   `podman run --rm --network host mcr.microsoft.com/playwright/python:v1.49.0-noble` (`pip install playwright==1.49.0`
   inside), Firefox desktop and the iPhone 13 WebKit profile. Do this for any change to page scripts.
 
-## Action plan (updated 2026-12-04)
+## Action plan (updated 2026-12-24)
 QuickBooks makes estimates and invoices; a HubSpot service ticket holds the job. Match on the HubSpot ticket number
 (calendar `Ticket:` line, then the stop's ticket); the QuickBooks estimate number is info.
 
@@ -128,7 +128,10 @@ A. User status: deployed through the router fix; test invite works; Anthropic ke
    Testing next: calendar invites over a work day, Outlook appointments, the phone app, Bought here, running late, Send
    for invoice (checklist 7, 7b, 7c). User to do: parts clean-up, HubSpot company IDs CSV, QuickBooks parts import.
 
-B. Built 2026-12-04 (round 3, user approved changing format 2 content, keys kept): no Not counted list in exports,
+B. Built 2026-12-24 (stop screen review, phase 1): saved clients and matching appointments filled in on arrival (Not here?),
+   finish bar with Undo, types on the card and Home page, Hide map. User to test: checklist 20. Next, only after the user
+   has used it for about a week and says so: phase 2 (shorter sheet) and phase 3 (dictate, AI sorts the notes).
+   Built 2026-12-04 (round 3, user approved changing format 2 content, keys kept): no Not counted list in exports,
    timesheet only Start to End day, traffic joined into drives, format 2 `bought_type`, each day's fuel/mileage/recap
    in its own section, no How to read. User to test: checklist 16.
    Built 2026-12-04 (later): the PDF is drawn from the exported JSON, format 1 or 2 picked on the Reports page (formats

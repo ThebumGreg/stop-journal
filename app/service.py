@@ -297,7 +297,8 @@ def _insert_detected(conn, date, it):
 
 
 def apply_places(conn, date):
-    """Pre-fill untouched Draft stops that sit on a saved Home/Office/Vendor place."""
+    """Pre-fill untouched Draft stops that sit on a saved Home/Office/Vendor place, else on a saved client (only a
+    real stop, and only when exactly one client fits there: with two in one building the page asks)."""
     for s in _ordered(conn, date):
         if s["status"] != "Draft" or s["edited"] or s["business_name"] or s["lat"] is None:
             continue
@@ -307,7 +308,119 @@ def apply_places(conn, date):
                 "UPDATE stops SET business_name=?, address=?, category=?, known_site_id=?, status=? "
                 "WHERE id=?", (site["name"], site["address"] or "", f"place={site['kind']}",
                                site["id"], site["default_status"] or "Draft", s["id"]))
+        elif (s["kind"] or "stop") == "stop" and not s["stop_type"]:
+            fits = known.clients_at(conn, s["lat"], s["lon"])
+            if len(fits) == 1:
+                _set(conn, s["id"], _client_fill(fits[0]))
     apply_trip(conn, date)
+
+
+# ---- what JobHub filled in by itself (`stops.auto_fill`, JSON) ---------------
+# site: the saved client it put on the stop; cal: {uid, <field>: value} taken from the matching appointment;
+# no: a client you said you were not at ("Not here?"). Values you typed or changed are never touched.
+CAL_FIELDS = {"work_category": "category", "ticket": "ticket", "qbo_estimate": "estimate"}   # stop column: calendar key
+
+
+def auto_fill(s):
+    try:
+        return json.loads(s["auto_fill"] or "{}")
+    except ValueError:
+        return {}
+
+
+def _set(conn, sid, upd):
+    conn.execute(f"UPDATE stops SET {', '.join(k + '=?' for k in upd)} WHERE id=?", (*upd.values(), sid))
+
+
+def _client_fill(site):
+    return {"business_name": site["name"], "address": site["address"] or "", "category": "place=client",
+            "known_site_id": site["id"], "stop_type": "job", "auto_fill": json.dumps({"site": site["id"]})}
+
+
+def _filled_client(s):
+    """JobHub put this saved client on the stop and it is still the one there."""
+    a = auto_fill(s)
+    return bool(a.get("site") and a["site"] == s["known_site_id"])
+
+
+def _clear_fill(s):
+    """The columns that take back what JobHub filled in (the client, and appointment details you did not change)."""
+    cal = auto_fill(s).get("cal") or {}
+    return {"business_name": "", "address": "", "category": "", "known_site_id": None, "hubspot_company_id": None,
+            "auto_fill": None, **{k: None for k in CAL_FIELDS if cal.get(k) and s[k] == cal[k]}}
+
+
+def not_here(conn, cfg, sid):
+    """"Not here?": take the filled-in client off the stop. Notes, parts and photos stay; that client is not put
+    back on this stop."""
+    s = _stop(conn, sid)
+    if s["status"] != "Draft" or not _filled_client(s):
+        raise EditError("This stop was not filled in by JobHub. Change the name on the stop instead.")
+    _set(conn, sid, {**_clear_fill(s), "stop_type": None, "edited": 1,
+                     "auto_fill": json.dumps({"no": s["known_site_id"]})})
+    _finish(conn, cfg, s["date"])
+    return s["date"]
+
+
+def client_choices(conn, s):
+    """Saved clients an unnamed Draft stop could be at (the page offers them as buttons)."""
+    return _clients_for(conn, s) if s["status"] == "Draft" and (s["kind"] or "stop") == "stop" else []
+
+
+def _clients_for(conn, s):
+    if s["business_name"] or s["lat"] is None:
+        return []
+    no = auto_fill(s).get("no")
+    return [r for r in known.clients_at(conn, s["lat"], s["lon"]) if r["id"] != no]
+
+
+def _fill_calendar(conn, stops, events):
+    """Copy the category, ticket and estimate of the appointment a Draft job matches by name or address into its
+    empty fields, each once (a field you clear stays clear). When the appointment turns out to belong to another
+    stop, values it left here untouched are taken back. Returns True when something changed."""
+    seen = {_cal_id(e) for e in events}
+    rows = {r["id"]: r for r in conn.execute("SELECT * FROM stops WHERE id IN (%s)" % ",".join("?" * len(stops)),
+                                             [st["id"] for st in stops])}
+    changed = False
+    for st in stops:
+        s = rows.get(st["id"])
+        if s is None or s["status"] != "Draft" or st["kind"] != "stop":
+            continue
+        auto = auto_fill(s)
+        cal = dict(auto.get("cal") or {})
+        c = st.get("calendar") if st["stop_type"] == "job" and (st.get("calendar") or {}).get("named") else None
+        upd = {}
+        if cal and (not c or c["id"] != cal["uid"]) and cal["uid"] in seen:
+            upd = {k: None for k in CAL_FIELDS if cal.get(k) and s[k] == cal[k]}
+            cal = {}
+        if c:
+            if cal.get("uid") != c["id"]:
+                cal = {"uid": c["id"]}
+            for k, src in CAL_FIELDS.items():
+                val = str(c.get(src) or "").strip()
+                val = hubspot_ticket_id(val)[:80] if k == "ticket" else val[:40]
+                if val and k not in cal and not upd.get(k, s[k]):
+                    upd[k] = cal[k] = val
+        if cal != (auto.get("cal") or {}):
+            auto = {**auto, "cal": cal}
+            upd["auto_fill"] = json.dumps({k: v for k, v in auto.items() if v})
+        if upd:
+            _set(conn, st["id"], upd)
+            changed = True
+    if changed:
+        conn.commit()
+    return changed
+
+
+def _filled_text(s, st):
+    """For the page: what was filled in ({place, calendar: the appointment's start}), or None."""
+    if s["status"] != "Draft":
+        return None
+    cal, c = auto_fill(s).get("cal") or {}, st.get("calendar") or {}
+    start = c.get("start", "") if cal and c.get("id") == cal.get("uid") and any(
+        cal.get(k) and s[k] == cal[k] for k in CAL_FIELDS) else ""
+    place = _filled_client(s)
+    return {"place": place, "calendar": start} if place or start else None
 
 
 # ---- Go to a place (Home page) --------------------------------------------
@@ -361,9 +474,9 @@ def apply_trip(conn, date):
             return None          # you already dealt with it
         typ = KIND_TYPE.get(t["kind"] or "client", "job")
         status = TYPE_STATUS.get(typ, "Draft")
-        conn.execute("UPDATE stops SET business_name=?, address=?, known_site_id=?, category=?, stop_type=?, status=? "
-                     "WHERE id=?", (t["name"], t["address"] or "", t["site_id"], f"place={t['kind'] or 'client'}",
-                                    typ, status, s["id"]))
+        _set(conn, s["id"], {"business_name": t["name"], "address": t["address"] or "", "known_site_id": t["site_id"],
+                             "category": f"place={t['kind'] or 'client'}", "stop_type": typ, "status": status,
+                             "auto_fill": json.dumps({"site": t["site_id"]}) if typ == "job" else None})
         conn.execute("UPDATE trips SET stop_id=?, cleared=1 WHERE id=?", (s["id"], t["id"]))
         return s["id"]
     return None
@@ -583,8 +696,12 @@ HOME_NEAR_M = 300      # a Personal stop this close to Home is Home
 
 
 def _place_for_type(conn, s, t):
-    """Picking Office fills the saved Office (nearest one); picking Personal at Home fills Home.
+    """Picking Office fills the saved Office (nearest one); picking Personal at Home fills Home; picking Job on a
+    stop with no name fills the saved client there when exactly one fits.
     Only when the stop has no name yet, or its name came from a saved place of another kind."""
+    if t == "job":
+        fits = _clients_for(conn, s)
+        return fits[0] if len(fits) == 1 else None
     kind = {"office": "office", "personal": "home"}.get(t)
     if not kind:
         return None
@@ -607,16 +724,17 @@ def _place_for_type(conn, s, t):
 
 # ---- one-tap confirm for saved places -----------------------------------
 def suggestion(conn, s):
-    """The saved place a Draft stop sits on (or is already filled in from), if any."""
-    if s["status"] != "Draft" or (s["kind"] or "stop") != "stop":
+    """The saved vendor, office or home a Draft stop sits on (or is already filled in from), if any. Never a client:
+    a job is finished with its work and visit result, not by its name alone."""
+    if s["status"] != "Draft" or (s["kind"] or "stop") != "stop" or s["stop_type"] == "job":
         return None
     site = None
     if s["business_name"]:
         if s["known_site_id"]:
             site = conn.execute("SELECT * FROM known_sites WHERE id=?", (s["known_site_id"],)).fetchone()
     elif s["lat"] is not None:
-        site = known.match_any(conn, s["lat"], s["lon"])
-    if not site:
+        site = known.match_place(conn, s["lat"], s["lon"])
+    if not site or (site["kind"] or "client") == "client":
         return None
     return {"id": site["id"], "name": site["name"], "address": site["address"] or "",
             "kind": site["kind"] or "client"}
@@ -787,7 +905,11 @@ def patch_stop(conn, cfg, sid, f):
         elif upd.get("status", s["status"]) not in ("Draft", "Confirmed"):
             upd["status"] = "Draft"
         fill = _place_for_type(conn, s, t) if t != s["stop_type"] and "business_name" not in f else None
-        if fill:
+        if t != "job" and "business_name" not in f and _filled_client(s):
+            upd.update(_clear_fill(s))      # lunch next to a client is not a visit to it (Job fills it in again)
+        if fill and t == "job":
+            upd.update(_client_fill(fill))
+        elif fill:
             upd.update(business_name=fill["name"], address=fill["address"] or "", known_site_id=fill["id"])
     elif "status" in f:           # status set the old way: keep the stored type in step
         new = upd["status"]
@@ -1490,7 +1612,7 @@ def _looks_like_vendor(stop, vendor_names):
         kind == "google" and val in ("hardware_store", "home_improvement_store", "electronics_store"))
 
 
-def day_payload(conn, cfg, date, include_path=False):
+def day_payload(conn, cfg, date, include_path=False, fill=True):
     used = parts.for_day(conn, date)
     bought = parts.bought_for_day(conn, date)
     from . import invoice_request
@@ -1533,6 +1655,8 @@ def day_payload(conn, cfg, date, include_path=False):
         "status": r["status"] or "Draft", "known_site_id": r["known_site_id"],
         "hubspot_company_id": r["hubspot_company_id"] or "",
         "edited": bool(r["edited"]), "suggest": suggestion(conn, r),
+        "clients_here": [{"id": k["id"], "name": k["name"], "address": k["address"] or ""}
+                         for k in client_choices(conn, r)[:4]],
         "depart_pinned": bool(r["depart_set"] or r["times_edited"]),
         "last_notes": None if (r["notes"] or "").strip() or r["status"] in OFF_CLOCK + ("Traffic",)
         else last_notes(conn, r["id"], r["business_name"], r["known_site_id"]),
@@ -1591,6 +1715,11 @@ def day_payload(conn, cfg, date, include_path=False):
     out["calendar"], out["calendar_error"] = calendar_for_day(cfg, date, stops, now)
     if out["calendar"] and not out["calendar_error"]:
         _keep_calendar(conn, stops, out["calendar"])
+        # appointment details copied into a stop change what it needs, the totals and the badge: build the day again
+        if fill and _fill_calendar(conn, stops, out["calendar"]):
+            return day_payload(conn, cfg, date, include_path, fill=False)
+    for st in stops:
+        st["filled"] = _filled_text(by_id[st["id"]], st)
     if include_path:
         pts = kept_points(conn, cfg, date)
         out["path"] = [[p["lat"], p["lon"]] for p in pts]
@@ -1737,6 +1866,18 @@ def finish_stop(conn, cfg, sid, f):
     if stype != "gas" and s["status"] != "Confirmed":
         patch_stop(conn, cfg, sid, {"status": "Confirmed"})
     return s["date"]
+
+
+def unfinish(conn, cfg, sid, f):
+    """Undo of Finish: the status and visit result it had before, and the follow-up Finish added is removed."""
+    s = _stop(conn, sid)
+    status = f.get("status") or "Draft"
+    if status not in ("Draft", "Confirmed") or s["status"] not in ("Draft", "Confirmed"):
+        raise EditError("Only a finished job, vendor or office stop can be reopened.")
+    if f.get("follow_up_id"):
+        conn.execute("DELETE FROM follow_ups WHERE id=? AND stop_id=? AND text IN (%s)" % ",".join("?" * len(FOLLOW_UP_FOR)),
+                     (int(f["follow_up_id"]), sid, *FOLLOW_UP_FOR.values()))
+    return patch_stop(conn, cfg, sid, {"status": status, "visit_result": f.get("visit_result") or ""})
 
 
 # ---- catching up without the page open, and stops left unfinished --------
@@ -1931,6 +2072,10 @@ CAL_NAMED_SLACK_S = 2 * 3600   # ... up to 2 hours when the stop has the appoint
 _CAL_FILLER = {"inc", "llc", "co", "corp", "company", "ltd", "the", "and", "of"}
 
 
+def _cal_id(ev):
+    return ev.get("uid") or f"{ev['name']}@{ev['start_ts']}"
+
+
 def _cal_words(text):
     return [w for w in re.sub(r"[^a-z0-9]+", " ", (text or "").lower()).split() if w not in _CAL_FILLER]
 
@@ -2012,10 +2157,11 @@ def calendar_for_day(cfg, date, stops, now):
             if o > 0:
                 pairs.append((aff, o, i, st))
     pairs.sort(key=lambda p: (-p[0], -p[1], p[2]))
-    taken, chosen = set(), {}
+    taken, chosen, named = set(), {}, {}
     for aff, o, i, st in pairs:
         if i not in chosen and st["id"] not in taken:
             chosen[i] = st
+            named[i] = aff > 0
             taken.add(st["id"])
     out = []
     for i, ev in enumerate(evs):
@@ -2025,7 +2171,8 @@ def calendar_for_day(cfg, date, stops, now):
         if best:
             e["state"] = "here" if best.get("here_now") else "done"
             cat = next((c for c in WORK_CATEGORIES if c.lower() == (ev.get("category") or "").strip().lower()), "")
-            best["calendar"] = {"uid": ev.get("uid") or "", "name": ev["name"], "location": ev["location"], "ticket": ev["ticket"],
+            best["calendar"] = {"id": _cal_id(ev), "named": named[i],      # named: by name or address, not time alone
+                                "uid": ev.get("uid") or "", "name": ev["name"], "location": ev["location"], "ticket": ev["ticket"],
                                 "estimate": ev.get("estimate", ""),
                                 "start": e["start"], "end": e["end"], "contact": ev.get("contact", ""),
                                 "work": ev.get("work", ""), "category": cat,

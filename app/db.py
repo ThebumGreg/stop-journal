@@ -348,6 +348,7 @@ MIGRATIONS = [
     ("stops", "fuel_check", "INTEGER"),
     ("tool_files", "read_json", "TEXT"),
     ("stops", "uid", "TEXT"),
+    ("stops", "auto_fill", "TEXT"),     # JSON: what JobHub filled in by itself (service.auto_fill)
     ("stops", "qbo_estimate", "TEXT"),
     ("parts", "vendor_item", "TEXT"),
     ("parts", "qbo_item", "TEXT"),

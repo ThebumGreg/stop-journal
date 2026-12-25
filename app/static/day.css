@@ -39,6 +39,7 @@ main { flex:1; display:flex; min-height:0; }
 #split { touch-action:none; display:flex; align-items:center; justify-content:center; background:var(--bg);
          border:solid var(--line); cursor:row-resize; -webkit-user-select:none; user-select:none; flex:none; }
 #split .grip { background:var(--muted); opacity:.55; border-radius:3px; }
+#mapfold { border:0; background:none; color:var(--acc); font-size:14px; font-weight:600; padding:4px 8px; }
 #split:active .grip, #split:focus-visible .grip { background:var(--acc); opacity:1; }
 
 /* Phone / narrow: map on top, list below, drag the bar between them up or down */
@@ -47,10 +48,14 @@ main { flex:1; display:flex; min-height:0; }
   #map { order:1; height:var(--map-h); flex:none; }
   #split { order:2; height:28px; border-width:1px 0; }
   #split .grip { width:44px; height:5px; }
+  #split { height:44px; position:relative; }
+  #mapfold { position:absolute; right:8px; top:0; min-height:42px; }
+  .map-folded #map, .map-folded .grip { display:none; }
   #list { order:3; flex:1; min-height:0; width:100%; }
 }
 /* Wide: list left, map right, drag the bar left or right */
 @media (min-width:701px) {
+  #mapfold { display:none; }
   #list { order:1; width:var(--list-w); flex:none; }
   #split { order:2; width:14px; height:auto; border-width:0 1px; cursor:col-resize; }
   #split .grip { width:4px; height:44px; }
@@ -270,6 +275,16 @@ body.sheet-open { overflow:hidden; }
 .phrases button { border-radius:999px; font-size:13px; padding:4px 10px; min-height:32px; }
 
 .live-more { padding:8px 10px; }
+
+/* finish bar: stays at the bottom of the sheet */
+.finishbar { position:sticky; bottom:0; z-index:2; display:grid; gap:8px; background:var(--bg); border-top:1px solid var(--line);
+             padding:10px 14px max(10px, env(safe-area-inset-bottom)); }
+.sheet .res button.on { background:var(--acc); color:#fff; border-color:var(--acc); }
+.sheet .res button { min-height:44px; }
+.quicktypes { display:grid; grid-template-columns:repeat(3,1fr); gap:6px; width:100%; }
+.quicktypes button { min-height:44px; padding:4px 6px; }
+.filled .link { border:0; background:none; padding:6px 4px; min-height:0; color:var(--acc); font:inherit; font-weight:600; }
+.toolbar .flashdue { grid-column:1 / -1; } .toolbar .flashdue label { font-size:13px; color:var(--muted); }
 
 /* Send for invoice */
 .invoice { margin:12px 0; padding:10px; border:1px solid var(--line); border-radius:10px; display:grid; gap:8px; }
